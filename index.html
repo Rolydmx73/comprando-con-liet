@@ -66,7 +66,7 @@
         // --- CONFIGURACIÓN DE SUPABASE ---
         const SUPABASE_URL = 'https://vyzphbrdjiajeepuaobw.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_T2fM5B5cQgUzLlcArCiHvg_keHScstB';
-        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+       const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
         let carrito = [];
 
@@ -74,7 +74,7 @@
         async function cargarProductos() {
             const catalogoDiv = document.getElementById('catalogo');
             try {
-                const { data: productos, error } = await supabase
+                const { data: productos, error } = await db
                     .from('productos')
                     .select('*')
                     .eq('activo', true);
@@ -159,7 +159,7 @@
 
             // 1. Guardar en Supabase (Lead)
             try {
-                const { data: leadData, error: leadError } = await supabase
+                const { data: leadData, error: leadError } = await db
                     .from('leads')
                     .insert([{
                         nombre_cliente: nombre,
@@ -180,7 +180,7 @@
                     precio_al_momento: item.precio
                 }));
 
-                const { error: lpError } = await supabase
+                const { error: lpError } = await db
                     .from('lead_productos')
                     .insert(leadProductos);
 
