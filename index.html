@@ -66,7 +66,7 @@
         // --- CONFIGURACIÓN DE SUPABASE ---
         const SUPABASE_URL = 'https://vyzphbrdjiajeepuaobw.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_T2fM5B5cQgUzLlcArCiHvg_keHScstB';
-       const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
         let carrito = [];
 
@@ -136,93 +136,84 @@
             totalElemento.innerText = `Total: $${total.toFixed(2)}`;
         }
 
-        async function enviarTelegram() {
-            if (carrito.length === 0) {
-                alert("Por favor, agrega al menos un vestido al carrito antes de confirmar.");
-                return;
-            }
+async function enviarTelegram() {
+    if (carrito.length === 0) {
+        alert("Por favor, agrega al menos un vestido al carrito antes de confirmar.");
+        return;
+    }
 
-            const nombre = document.getElementById('nombre').value;
-            const telefono = document.getElementById('telefono').value;
-            const reparto = document.getElementById('reparto').value;
+    const nombre = document.getElementById('nombre').value;
+    const telefono = document.getElementById('telefono').value;
+    const reparto = document.getElementById('reparto').value;
 
-            if (!nombre || !telefono || !reparto) {
-                alert("Por favor, llena todos los campos (Nombre, Teléfono y Reparto).");
-                return;
-            }
+    if (!nombre || !telefono || !reparto) {
+        alert("Por favor, llena todos los campos (Nombre, Teléfono y Reparto).");
+        return;
+    }
 
-            const urlParams = new URLSearchParams(window.location.search);
-            const refGestor = urlParams.get('ref');
-            const origen = refGestor ? refGestor : 'CENTRAL-LIET';
+    const urlParams = new URLSearchParams(window.location.search);
+    const refGestor = urlParams.get('ref');
+    const origen = refGestor ? refGestor : 'CENTRAL-LIET';
 
-            let total = carrito.reduce((sum, item) => sum + item.precio, 0);
+    let total = carrito.reduce((sum, item) => sum + item.precio, 0);
 
-            // 1. Guardar en Supabase (Lead)
-            try {
-               const { error: leadError } = await db
-                    .from('leads')
-                    .insert([{
-                        nombre_cliente: nombre,
-                        telefono_cliente: telefono,
-                        reparto: reparto,
-                        gestor_codigo: origen,
-                        total_estimado: total
-                     }]);
+    // Preparar lista de productos como texto
+    let productosTexto = carrito.map(item => `${item.nombre} ($${item.precio})`).join(', ');
 
-                if (leadError) throw leadError;
+    // 1. Guardar en Supabase (Lead) - SIN .select()
+    try {
+        const { error: leadError } = await db
+            .from('leads')
+            .insert([{
+                nombre_cliente: nombre,
+                telefono_cliente: telefono,
+                reparto: reparto,
+                gestor_codigo: origen,
+                total_estimado: total,
+                productos_interes: productosTexto  // <-- nuevo campo
+            }]);
 
-                // Guardar los productos del lead
-                const leadProductos = carrito.map(item => ({
-                    lead_id: leadId,
-                    producto_id: item.id,
-                    precio_al_momento: item.precio
-                }));
+        if (leadError) throw leadError;
 
-                const { error: lpError } = await db
-                    .from('lead_productos')
-                    .insert(leadProductos);
+        // 2. Enviar a Telegram
+        const TOKEN = '9022244088:AAEte6_ovS5gJhZ97cjXfnslYT9HwHLvJuU';
+        const CHAT_ID = '1225079902';
+        const URL = `https://api.telegram.org/bot${TOKEN}/sendMessage`;
 
-                if (lpError) throw lpError;
+        let mensaje = `🛍️ *NUEVO LEAD - COMPRANDO CON LIET* 🛍️\n\n`;
+        mensaje += `👤 *Cliente:* ${nombre}\n`;
+        mensaje += `📞 *Teléfono:* ${telefono}\n`;
+        mensaje += `🏠 *Reparto:* ${reparto}\n`;
+        mensaje += `🔗 *Origen:* ${origen}\n\n`;
+        mensaje += `📦 *Productos de Interés:*\n`;
+        carrito.forEach(item => {
+            mensaje += `   • ${item.nombre} - $${item.precio}\n`;
+        });
+        mensaje += `\n💰 *Total Estimado:* $${total.toFixed(2)}`;
 
-                // 2. Enviar a Telegram
-                const TOKEN = '9022244088:AAEte6_ovS5gJhZ97cjXfnslYT9HwHLvJuU';
-                const CHAT_ID = '1225079902';
-                const URL = `https://api.telegram.org/bot${TOKEN}/sendMessage`;
+        await fetch(URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: CHAT_ID,
+                text: mensaje,
+                parse_mode: 'Markdown'
+            })
+        });
 
-                let mensaje = `🛍️ *NUEVO LEAD - COMPRANDO CON LIET* 🛍️\n\n`;
-                mensaje += `👤 *Cliente:* ${nombre}\n`;
-                mensaje += `📞 *Teléfono:* ${telefono}\n`;
-                mensaje += `🏠 *Reparto:* ${reparto}\n`;
-                mensaje += `🔗 *Origen:* ${origen}\n\n`;
-                mensaje += `📦 *Productos de Interés:*\n`;
-                carrito.forEach(item => {
-                    mensaje += `   • ${item.nombre} - $${item.precio}\n`;
-                });
-                mensaje += `\n💰 *Total Estimado:* $${total.toFixed(2)}`;
+        alert("¡Gracias! Hemos recibido tu interés. Un vendedor se contactará contigo pronto.");
+        carrito = [];
+        actualizarCarrito();
+        document.getElementById('carrito-panel').classList.remove('abierto');
+        document.getElementById('nombre').value = '';
+        document.getElementById('telefono').value = '';
+        document.getElementById('reparto').value = '';
 
-                await fetch(URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        chat_id: CHAT_ID,
-                        text: mensaje,
-                        parse_mode: 'Markdown'
-                    })
-                });
-
-                alert("¡Gracias! Hemos recibido tu interés. Un vendedor se contactará contigo pronto.");
-                carrito = [];
-                actualizarCarrito();
-                document.getElementById('carrito-panel').classList.remove('abierto');
-                document.getElementById('nombre').value = '';
-                document.getElementById('telefono').value = '';
-                document.getElementById('reparto').value = '';
-
-            } catch (error) {
-                console.error('Error:', error);
-                alert("Hubo un error al guardar tu interés. Por favor intenta de nuevo.");
-            }
-        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert("Hubo un error al guardar tu interés. Por favor intenta de nuevo.");
+    }
+}
 
         // Iniciar carga de productos
         cargarProductos();
