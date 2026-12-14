@@ -29,6 +29,8 @@
         .btn-cerrar { background: none; border: none; font-size: 1.5em; cursor: pointer; align-self: flex-end; }
         .btn-flotante { position: fixed; bottom: 20px; right: 20px; background: #2980b9; color: white; border: none; border-radius: 50%; width: 60px; height: 60px; font-size: 1.5em; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.2); z-index: 999; }
     </style>
+    <!-- Cargar la librería de Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -38,51 +40,7 @@
     </div>
 
     <div class="catalogo" id="catalogo">
-        <!-- Productos Demo basados en tus imágenes -->
-        <div class="producto">
-            <img src="https://imgur.com/suQ7nrv.jpg" alt="Vestido Estampado" onerror="this.src='https://via.placeholder.com/280x380?text=Vestido+1'">
-            <div class="producto-info">
-                <h3>Vestido Estampado</h3>
-                <div class="precio">$22 USD</div>
-                <button class="btn-agregar" onclick="agregarAlCarrito('Vestido Estampado', 22)">Añadir al Carrito</button>
-            </div>
-        </div>
-        
-        <div class="producto">
-            <img src="https://imgur.com/TmHFdMS.jpg" alt="Vestido Elegante" onerror="this.src='https://via.placeholder.com/280x380?text=Vestido+2'">
-            <div class="producto-info">
-                <h3>Vestido Elegante</h3>
-                <div class="precio">$17 USD</div>
-                <button class="btn-agregar" onclick="agregarAlCarrito('Vestido Elegante', 17)">Añadir al Carrito</button>
-            </div>
-        </div>
-
-        <div class="producto">
-            <img src="https://imgur.com/r47PaYl.jpg" alt="Vestido Rojo" onerror="this.src='https://via.placeholder.com/280x380?text=Vestido+3'">
-            <div class="producto-info">
-                <h3>Vestido Rojo</h3>
-                <div class="precio">$20 USD</div>
-                <button class="btn-agregar" onclick="agregarAlCarrito('Vestido Rojo', 20)">Añadir al Carrito</button>
-            </div>
-        </div>
-
-        <div class="producto">
-            <img src="https://imgur.com/DSHJzXe.jpg" alt="Vestido Azul" onerror="this.src='https://via.placeholder.com/280x380?text=Vestido+4'">
-            <div class="producto-info">
-                <h3>Vestido Azul</h3>
-                <div class="precio">$20 USD</div>
-                <button class="btn-agregar" onclick="agregarAlCarrito('Vestido Azul', 20)">Añadir al Carrito</button>
-            </div>
-        </div>
-
-        <div class="producto">
-            <img src="https://imgur.com/banAXFR.jpg" alt="Vestido Rosado" onerror="this.src='https://via.placeholder.com/280x380?text=Vestido+5'">
-            <div class="producto-info">
-                <h3>Vestido Rosado</h3>
-                <div class="precio">$18 USD</div>
-                <button class="btn-agregar" onclick="agregarAlCarrito('Vestido Rosado', 18)">Añadir al Carrito</button>
-            </div>
-        </div>
+        <!-- Los productos se cargarán desde Supabase -->
     </div>
 
     <button class="btn-flotante" onclick="toggleCarrito()">🛒</button>
@@ -105,12 +63,47 @@
     </div>
 
     <script>
+        // --- CONFIGURACIÓN DE SUPABASE ---
+        const SUPABASE_URL = 'https://vyzphbrdjiajeepuaobw.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_T2fM5B5cQgUzLlcArCiHvg_keHScstB';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
         let carrito = [];
 
-        function agregarAlCarrito(nombre, precio) {
-            carrito.push({ nombre, precio });
+        // Cargar productos desde Supabase al iniciar la página
+        async function cargarProductos() {
+            const catalogoDiv = document.getElementById('catalogo');
+            try {
+                const { data: productos, error } = await supabase
+                    .from('productos')
+                    .select('*')
+                    .eq('activo', true);
+
+                if (error) throw error;
+
+                catalogoDiv.innerHTML = '';
+                productos.forEach(prod => {
+                    const div = document.createElement('div');
+                    div.className = 'producto';
+                    div.innerHTML = `
+                        <img src="${prod.imagen_url}" alt="${prod.nombre}" onerror="this.src='https://via.placeholder.com/280x380?text=Sin+Imagen'">
+                        <div class="producto-info">
+                            <h3>${prod.nombre}</h3>
+                            <div class="precio">$${prod.precio_usd} USD</div>
+                            <button class="btn-agregar" onclick="agregarAlCarrito('${prod.nombre}', ${prod.precio_usd}, '${prod.id}')">Añadir al Carrito</button>
+                        </div>
+                    `;
+                    catalogoDiv.appendChild(div);
+                });
+            } catch (err) {
+                console.error('Error cargando productos:', err);
+                catalogoDiv.innerHTML = '<p style="color:red;">Error cargando el catálogo. Intenta recargar.</p>';
+            }
+        }
+
+        function agregarAlCarrito(nombre, precio, id) {
+            carrito.push({ nombre, precio, id });
             actualizarCarrito();
-            // Abrir carrito automáticamente al agregar
             document.getElementById('carrito-panel').classList.add('abierto');
         }
 
@@ -132,21 +125,18 @@
             contenedor.innerHTML = '';
             let total = 0;
 
-            carrito.forEach((item, index) => {
+            carrito.forEach((item) => {
                 total += item.precio;
                 const div = document.createElement('div');
                 div.className = 'carrito-item';
-                div.innerHTML = `
-                    <span>${item.nombre}</span>
-                    <span>$${item.precio}</span>
-                `;
+                div.innerHTML = `<span>${item.nombre}</span><span>$${item.precio}</span>`;
                 contenedor.appendChild(div);
             });
 
             totalElemento.innerText = `Total: $${total.toFixed(2)}`;
         }
 
-        function enviarTelegram() {
+        async function enviarTelegram() {
             if (carrito.length === 0) {
                 alert("Por favor, agrega al menos un vestido al carrito antes de confirmar.");
                 return;
@@ -161,65 +151,83 @@
                 return;
             }
 
-            // Datos para el mensaje
-            const TOKEN = '9022244088:AAEte6_ovS5gJhZ97cjXfnslYT9HwHLvJuU'; // <-- Tu token
-            const CHAT_ID = '1225079902'; // <-- Tu ID
-            const URL = `https://api.telegram.org/bot${TOKEN}/sendMessage`;
-
-            // Construir el mensaje
-            let mensaje = `🛍️ *NUEVO LEAD - COMPRANDO CON LIET* 🛍️\n\n`;
-            mensaje += `👤 *Cliente:* ${nombre}\n`;
-            mensaje += `📞 *Teléfono:* ${telefono}\n`;
-            mensaje += `🏠 *Reparto:* ${reparto}\n`;
-                       // Lógica para leer el gestor de la URL
             const urlParams = new URLSearchParams(window.location.search);
             const refGestor = urlParams.get('ref');
-            const origen = refGestor ? refGestor : 'Central (sin gestor)';
-            
-            mensaje += `🔗 *Origen:* ${origen}\n\n`;
-            mensaje += `📦 *Productos de Interés:*\n`;
-            
-            let total = 0;
-            carrito.forEach(item => {
-                mensaje += `   • ${item.nombre} - $${item.precio}\n`;
-                total += item.precio;
-            });
-            
-            mensaje += `\n💰 *Total Estimado:* $${total.toFixed(2)}`;
+            const origen = refGestor ? refGestor : 'CENTRAL-LIET';
 
-            // Enviar a Telegram
-            fetch(URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    chat_id: CHAT_ID,
-                    text: mensaje,
-                    parse_mode: 'Markdown'
-                })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.ok) {
-                    alert("¡Gracias! Hemos recibido tu interés. Un vendedor se contactará contigo pronto.");
-                    // Limpiar carrito
-                    carrito = [];
-                    actualizarCarrito();
-                    document.getElementById('carrito-panel').classList.remove('abierto');
-                    document.getElementById('nombre').value = '';
-                    document.getElementById('telefono').value = '';
-                    document.getElementById('reparto').value = '';
-                } else {
-                    alert("Hubo un error al enviar el mensaje. Revisa la consola.");
-                    console.error(data);
-                }
-            })
-            .catch(error => {
+            let total = carrito.reduce((sum, item) => sum + item.precio, 0);
+
+            // 1. Guardar en Supabase (Lead)
+            try {
+                const { data: leadData, error: leadError } = await supabase
+                    .from('leads')
+                    .insert([{
+                        nombre_cliente: nombre,
+                        telefono_cliente: telefono,
+                        reparto: reparto,
+                        gestor_codigo: origen,
+                        total_estimado: total
+                    }])
+                    .select();
+
+                if (leadError) throw leadError;
+                const leadId = leadData[0].id;
+
+                // Guardar los productos del lead
+                const leadProductos = carrito.map(item => ({
+                    lead_id: leadId,
+                    producto_id: item.id,
+                    precio_al_momento: item.precio
+                }));
+
+                const { error: lpError } = await supabase
+                    .from('lead_productos')
+                    .insert(leadProductos);
+
+                if (lpError) throw lpError;
+
+                // 2. Enviar a Telegram
+                const TOKEN = '9022244088:AAEte6_ovS5gJhZ97cjXfnslYT9HwHLvJuU';
+                const CHAT_ID = '1225079902';
+                const URL = `https://api.telegram.org/bot${TOKEN}/sendMessage`;
+
+                let mensaje = `🛍️ *NUEVO LEAD - COMPRANDO CON LIET* 🛍️\n\n`;
+                mensaje += `👤 *Cliente:* ${nombre}\n`;
+                mensaje += `📞 *Teléfono:* ${telefono}\n`;
+                mensaje += `🏠 *Reparto:* ${reparto}\n`;
+                mensaje += `🔗 *Origen:* ${origen}\n\n`;
+                mensaje += `📦 *Productos de Interés:*\n`;
+                carrito.forEach(item => {
+                    mensaje += `   • ${item.nombre} - $${item.precio}\n`;
+                });
+                mensaje += `\n💰 *Total Estimado:* $${total.toFixed(2)}`;
+
+                await fetch(URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chat_id: CHAT_ID,
+                        text: mensaje,
+                        parse_mode: 'Markdown'
+                    })
+                });
+
+                alert("¡Gracias! Hemos recibido tu interés. Un vendedor se contactará contigo pronto.");
+                carrito = [];
+                actualizarCarrito();
+                document.getElementById('carrito-panel').classList.remove('abierto');
+                document.getElementById('nombre').value = '';
+                document.getElementById('telefono').value = '';
+                document.getElementById('reparto').value = '';
+
+            } catch (error) {
                 console.error('Error:', error);
-                alert("Error de conexión. Revisa tu internet.");
-            });
+                alert("Hubo un error al guardar tu interés. Por favor intenta de nuevo.");
+            }
         }
+
+        // Iniciar carga de productos
+        cargarProductos();
     </script>
 </body>
 </html>
