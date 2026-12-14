@@ -17,12 +17,12 @@
         .precio { font-size: 1.2em; font-weight: bold; color: #27ae60; margin: 10px 0; }
         .btn-agregar { background-color: #e67e22; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%; }
         .btn-agregar:hover { background-color: #d35400; }
-        .carrito-panel { position: fixed; top: 0; right: -400px; width: 350px; height: 100%; background: white; box-shadow: -4px 0 10px rgba(0,0,0,0.1); transition: right 0.3s; padding: 20px; display: flex; flex-direction: column; z-index: 1000; }
+        .carrito-panel { position: fixed; top: 0; right: -400px; width: 350px; height: 100%; background: white; box-shadow: -4px 0 10px rgba(0,0,0,0.1); transition: right 0.3s; padding: 20px; display: flex; flex-direction: column; z-index: 1000; box-sizing: border-box;}
         .carrito-panel.abierto { right: 0; }
-        .carrito-items { flex-grow: 1; overflow-y: auto; margin-bottom: 20px; }
+        .carrito-items { flex-grow: 1; overflow-y: auto; margin-bottom: 10px; max-height: 40vh; /* Limita la altura de la lista */}
         .carrito-item { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; justify-content: space-between; }
         .total { font-size: 1.3em; font-weight: bold; text-align: right; margin-bottom: 20px; }
-        .formulario { display: flex; flex-direction: column; gap: 10px; }
+        .formulario { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
         .formulario input { padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
         .btn-confirmar { background-color: #2980b9; color: white; border: none; padding: 12px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 1.1em; }
         .btn-confirmar:hover { background-color: #1c5980; }
