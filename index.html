@@ -159,7 +159,7 @@
 
             // 1. Guardar en Supabase (Lead)
             try {
-                const { data: leadData, error: leadError } = await db
+               const { error: leadError } = await db
                     .from('leads')
                     .insert([{
                         nombre_cliente: nombre,
@@ -167,11 +167,9 @@
                         reparto: reparto,
                         gestor_codigo: origen,
                         total_estimado: total
-                    }])
-                    .select();
+                     }]);
 
                 if (leadError) throw leadError;
-                const leadId = leadData[0].id;
 
                 // Guardar los productos del lead
                 const leadProductos = carrito.map(item => ({
