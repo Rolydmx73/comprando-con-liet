@@ -76,7 +76,7 @@
             <button class="tab-btn" onclick="switchTab('gestores', this)">🎯 Gestores</button>
         </div>
 
-        <!-- TAB LEADS -->
+      <!-- TAB LEADS -->
 <div class="tab-content active" id="tab-leads">
     <h3>Clientes Interesados</h3>
     
@@ -247,7 +247,7 @@
         }
 
         // --- LEADS ---
-    async function cargarLeads() {
+ async function cargarLeads() {
     const tbody = document.querySelector('#tablaLeads tbody');
     const filtro = document.getElementById('filtroEstado').value;
     const busqueda = document.getElementById('buscadorLeads').value.toLowerCase().trim();
@@ -266,7 +266,6 @@
         return;
     }
     
-    // Filtro de búsqueda en el cliente (nombre o teléfono)
     let leadsFiltrados = data || [];
     if (busqueda) {
         leadsFiltrados = leadsFiltrados.filter(l => 
