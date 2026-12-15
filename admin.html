@@ -77,15 +77,30 @@
         </div>
 
         <!-- TAB LEADS -->
-        <div class="tab-content active" id="tab-leads">
-            <h3>Clientes Interesados</h3>
-            <table id="tablaLeads">
-                <thead>
-                    <tr><th>Fecha</th><th>Cliente</th><th>Teléfono</th><th>Reparto</th><th>Origen</th><th>Productos</th><th>Total</th><th>Estado</th><th>Acciones</th></tr>
-                </thead>
-                <tbody></tbody>
-            </table>
-        </div>
+<div class="tab-content active" id="tab-leads">
+    <h3>Clientes Interesados</h3>
+    
+    <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap; align-items:center;">
+        <label style="font-weight:bold;">Filtrar por estado:</label>
+        <select id="filtroEstado" onchange="cargarLeads()" style="padding:8px; border-radius:5px; border:1px solid #ccc;">
+            <option value="todos">Todos</option>
+            <option value="nuevo">Nuevo</option>
+            <option value="contactado">Contactado</option>
+            <option value="cerrado">Cerrado</option>
+            <option value="perdido">Perdido</option>
+        </select>
+        
+        <label style="font-weight:bold; margin-left:10px;">Buscar:</label>
+        <input type="text" id="buscadorLeads" oninput="cargarLeads()" placeholder="Nombre o teléfono..." style="padding:8px; border-radius:5px; border:1px solid #ccc; flex:1; min-width:150px;">
+    </div>
+
+    <table id="tablaLeads">
+        <thead>
+            <tr><th>Fecha</th><th>Cliente</th><th>Teléfono</th><th>Reparto</th><th>Origen</th><th>Productos</th><th>Total</th><th>Estado</th><th>Acciones</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
 
         <!-- TAB PRODUCTOS -->
         <div class="tab-content" id="tab-productos">
@@ -234,18 +249,39 @@
         // --- LEADS ---
     async function cargarLeads() {
     const tbody = document.querySelector('#tablaLeads tbody');
-    const { data, error } = await db.from('leads').select('*').order('creado_en', { ascending: false });
+    const filtro = document.getElementById('filtroEstado').value;
+    const busqueda = document.getElementById('buscadorLeads').value.toLowerCase().trim();
+    
+    let query = db.from('leads').select('*').order('creado_en', { ascending: false });
+    
+    if (filtro !== 'todos') {
+        query = query.eq('estado', filtro);
+    }
+    
+    const { data, error } = await query;
+    
     if (error) {
         console.error('Error cargando leads:', error);
         tbody.innerHTML = '<tr><td colspan="9" style="color:red;">Error al cargar leads: ' + error.message + '</td></tr>';
         return;
     }
-    if (!data || data.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#999;">Aún no hay leads. ¡Comparte el enlace para empezar!</td></tr>';
+    
+    // Filtro de búsqueda en el cliente (nombre o teléfono)
+    let leadsFiltrados = data || [];
+    if (busqueda) {
+        leadsFiltrados = leadsFiltrados.filter(l => 
+            (l.nombre_cliente && l.nombre_cliente.toLowerCase().includes(busqueda)) ||
+            (l.telefono_cliente && l.telefono_cliente.toLowerCase().includes(busqueda))
+        );
+    }
+    
+    if (leadsFiltrados.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#999;">No hay leads que coincidan con el filtro.</td></tr>';
         return;
     }
+    
     tbody.innerHTML = '';
-    data.forEach(lead => {
+    leadsFiltrados.forEach(lead => {
         const fecha = lead.creado_en ? new Date(lead.creado_en).toLocaleString('es-ES') : '—';
         const estado = lead.estado || 'nuevo';
         const tr = document.createElement('tr');
@@ -270,7 +306,6 @@
         tbody.appendChild(tr);
     });
 }
-
         async function cambiarEstado(id, nuevoEstado) {
             await db.from('leads').update({ estado: nuevoEstado }).eq('id', id);
             cargarLeads();
