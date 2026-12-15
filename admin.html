@@ -232,36 +232,44 @@
         }
 
         // --- LEADS ---
-        async function cargarLeads() {
-            const tbody = document.querySelector('#tablaLeads tbody');
-            const { data, error } = await db.from('leads').select('*').order('creado_en', { ascending: false });
-            if (error) { tbody.innerHTML = '<tr><td colspan="9">Error al cargar</td></tr>'; return; }
-            tbody.innerHTML = '';
-            data.forEach(lead => {
-                const fecha = new Date(lead.creado_en).toLocaleString('es-ES');
-                const estado = lead.estado || 'nuevo';
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>${fecha}</td>
-                    <td>${lead.nombre_cliente}</td>
-                    <td>${lead.telefono_cliente}</td>
-                    <td>${lead.reparto}</td>
-                    <td>${lead.gestor_codigo || 'CENTRAL'}</td>
-                    <td>${lead.productos_interes || '—'}</td>
-                    <td>$${lead.total_estimado || 0}</td>
-                    <td><span class="badge badge-${estado}">${estado.toUpperCase()}</span></td>
-                    <td>
-                        <select class="status-select" onchange="cambiarEstado('${lead.id}', this.value)">
-                            <option value="nuevo" ${estado==='nuevo'?'selected':''}>Nuevo</option>
-                            <option value="contactado" ${estado==='contactado'?'selected':''}>Contactado</option>
-                            <option value="cerrado" ${estado==='cerrado'?'selected':''}>Cerrado</option>
-                            <option value="perdido" ${estado==='perdido'?'selected':''}>Perdido</option>
-                        </select>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-        }
+    async function cargarLeads() {
+    const tbody = document.querySelector('#tablaLeads tbody');
+    const { data, error } = await db.from('leads').select('*').order('creado_en', { ascending: false });
+    if (error) {
+        console.error('Error cargando leads:', error);
+        tbody.innerHTML = '<tr><td colspan="9" style="color:red;">Error al cargar leads: ' + error.message + '</td></tr>';
+        return;
+    }
+    if (!data || data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#999;">Aún no hay leads. ¡Comparte el enlace para empezar!</td></tr>';
+        return;
+    }
+    tbody.innerHTML = '';
+    data.forEach(lead => {
+        const fecha = lead.creado_en ? new Date(lead.creado_en).toLocaleString('es-ES') : '—';
+        const estado = lead.estado || 'nuevo';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${fecha}</td>
+            <td>${lead.nombre_cliente || '—'}</td>
+            <td>${lead.telefono_cliente || '—'}</td>
+            <td>${lead.reparto || '—'}</td>
+            <td>${lead.gestor_codigo || 'CENTRAL'}</td>
+            <td>${lead.productos_interes || '—'}</td>
+            <td>$${lead.total_estimado || 0}</td>
+            <td><span class="badge badge-${estado}">${estado.toUpperCase()}</span></td>
+            <td>
+                <select class="status-select" onchange="cambiarEstado('${lead.id}', this.value)">
+                    <option value="nuevo" ${estado==='nuevo'?'selected':''}>Nuevo</option>
+                    <option value="contactado" ${estado==='contactado'?'selected':''}>Contactado</option>
+                    <option value="cerrado" ${estado==='cerrado'?'selected':''}>Cerrado</option>
+                    <option value="perdido" ${estado==='perdido'?'selected':''}>Perdido</option>
+                </select>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
 
         async function cambiarEstado(id, nuevoEstado) {
             await db.from('leads').update({ estado: nuevoEstado }).eq('id', id);
@@ -336,27 +344,35 @@
         }
 
         // --- GESTORES ---
-        async function cargarGestores() {
-            const tbody = document.querySelector('#tablaGestores tbody');
-            const { data, error } = await db.from('gestores').select('*').order('creado_en', { ascending: false });
-            if (error) { tbody.innerHTML = '<tr><td colspan="5">Error</td></tr>'; return; }
-            tbody.innerHTML = '';
-            data.forEach(g => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>${g.nombre}</td>
-                    <td><strong>${g.codigo}</strong></td>
-                    <td>${g.telefono || '—'}</td>
-                    <td>${g.activo ? '✅' : '❌'}</td>
-                    <td>
-                        <button class="btn-small btn-edit" onclick="abrirFormGestor('${g.id}')">✏️</button>
-                        <button class="btn-small btn-qr" onclick="generarQR('${g.nombre}', '${g.codigo}')">QR</button>
-                        <button class="btn-small btn-delete" onclick="borrarGestor('${g.id}')">🗑️</button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-        }
+    async function cargarGestores() {
+    const tbody = document.querySelector('#tablaGestores tbody');
+    const { data, error } = await db.from('gestores').select('*');
+    if (error) {
+        console.error('Error cargando gestores:', error);
+        tbody.innerHTML = '<tr><td colspan="5" style="color:red;">Error: ' + error.message + '</td></tr>';
+        return;
+    }
+    if (!data || data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999;">No hay gestores creados.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = '';
+    data.forEach(g => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${g.nombre || '—'}</td>
+            <td><strong>${g.codigo || '—'}</strong></td>
+            <td>${g.telefono || '—'}</td>
+            <td>${g.activo ? '✅' : '❌'}</td>
+            <td>
+                <button class="btn-small btn-edit" onclick="abrirFormGestor('${g.id}')">✏️</button>
+                <button class="btn-small btn-qr" onclick="generarQR('${g.nombre}', '${g.codigo}')">QR</button>
+                <button class="btn-small btn-delete" onclick="borrarGestor('${g.id}')">🗑️</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
 
         async function abrirFormGestor(id = null) {
             document.getElementById('modalGestorTitulo').innerText = id ? 'Editar Gestor' : 'Nuevo Gestor';
@@ -373,23 +389,29 @@
             }
             document.getElementById('modalGestor').classList.add('active');
         }
+         async function guardarGestor() {
+             const id = document.getElementById('gestorId').value;
+             const obj = {
+                 nombre: document.getElementById('gestorNombre').value,
+                 codigo: document.getElementById('gestorCodigo').value.toUpperCase().trim(),
+                 telefono: document.getElementById('gestorTelefono').value,
+                 activo: document.getElementById('gestorActivo').value === 'true'
+    };
+    
+           let result;
+           if (id) { result = await db.from('gestores').update(obj).eq('id', id); } else {result = await db.from('gestores').insert([obj]);
+    }
+    
+    if (result.error) {
+        alert('Error al guardar: ' + result.error.message);
+        console.error(result.error);
+        return;
+    }
+    
+    cerrarModal('modalGestor');
+    cargarGestores();
+}
 
-        async function guardarGestor() {
-            const id = document.getElementById('gestorId').value;
-            const obj = {
-                nombre: document.getElementById('gestorNombre').value,
-                codigo: document.getElementById('gestorCodigo').value.toUpperCase().trim(),
-                telefono: document.getElementById('gestorTelefono').value,
-                activo: document.getElementById('gestorActivo').value === 'true'
-            };
-            if (id) {
-                await db.from('gestores').update(obj).eq('id', id);
-            } else {
-                await db.from('gestores').insert([obj]);
-            }
-            cerrarModal('modalGestor');
-            cargarGestores();
-        }
 
         async function borrarGestor(id) {
             if (confirm('¿Seguro que quieres borrar este gestor?')) {
