@@ -9,8 +9,9 @@
     <style>
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f4f6f9; color: #333; }
-        .header { background: #d35400; color: white; padding: 15px; text-align: center; font-size: 1.2em; font-weight: bold; position: sticky; top: 0; z-index: 100; }
-        .container { padding: 15px; max-width: 600px; margin: 0 auto; padding-bottom: 80px; }
+        .header { background: #d35400; color: white; padding: 15px; text-align: center; font-size: 1.2em; font-weight: bold; position: sticky; top: 0; z-index: 100; display: flex; align-items: center; justify-content: center; }
+        .back-btn { background: none; border: none; color: white; font-size: 1.3em; position: absolute; left: 15px; cursor: pointer; }
+        .container { padding: 15px; max-width: 700px; margin: 0 auto; padding-bottom: 120px; }
         .card { background: white; border-radius: 10px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
         .btn { display: block; width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 1em; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
         .btn-primary { background: #2980b9; color: white; }
@@ -23,8 +24,6 @@
         .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .menu-item { background: white; border-radius: 10px; padding: 20px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.08); cursor: pointer; font-weight: bold; font-size: 0.95em; }
         .menu-item .icon { font-size: 2em; display: block; margin-bottom: 8px; }
-        .back-btn { background: none; border: none; color: white; font-size: 1.2em; position: absolute; left: 15px; top: 12px; cursor: pointer; }
-        .header-title { display: inline-block; }
         .list-item { background: white; padding: 12px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
         .list-item strong { display: block; margin-bottom: 3px; }
         .list-item small { color: #777; }
@@ -40,6 +39,28 @@
         .hidden { display: none !important; }
         .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 20px; z-index: 1000; font-size: 0.9em; opacity: 0; transition: opacity 0.3s; }
         .toast.show { opacity: 1; }
+        .inv-item { display: flex; gap: 10px; background: white; border-radius: 8px; padding: 10px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); align-items: center; cursor: pointer; }
+        .inv-item img { width: 70px; height: 90px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+        .inv-info { flex: 1; min-width: 0; }
+        .inv-info h4 { margin: 0 0 4px 0; font-size: 0.95em; }
+        .inv-info small { color: #777; display: block; font-size: 0.8em; }
+        .inv-actions { display: flex; flex-direction: column; gap: 5px; }
+        .inv-actions button { border: none; border-radius: 6px; padding: 6px 10px; font-size: 0.85em; font-weight: bold; cursor: pointer; }
+        .inv-add { background: #27ae60; color: white; }
+        .inv-info-btn { background: #3498db; color: white; }
+        .carrito-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #2c3e50; color: white; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center; z-index: 200; box-shadow: 0 -2px 10px rgba(0,0,0,0.2); }
+        .carrito-bar button { background: #27ae60; color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .totales-inv { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .totales-inv div { background: white; padding: 10px; border-radius: 8px; flex: 1; min-width: 90px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .totales-inv .num { font-size: 1.2em; font-weight: bold; color: #d35400; display: block; }
+        .totales-inv .lbl { font-size: 0.75em; color: #777; }
+        .modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 500; display: flex; align-items: center; justify-content: center; padding: 15px; }
+        .modal-content { background: white; border-radius: 12px; padding: 20px; max-width: 600px; width: 100%; max-height: 90vh; overflow-y: auto; }
+        .kardex-table { width: 100%; border-collapse: collapse; font-size: 0.85em; margin-top: 10px; }
+        .kardex-table th, .kardex-table td { padding: 6px; border-bottom: 1px solid #eee; text-align: left; }
+        .kardex-table th { background: #f8f9fa; }
+        .badge-entrada { color: #27ae60; font-weight: bold; }
+        .badge-salida { color: #e74c3c; font-weight: bold; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -58,7 +79,7 @@
     <div id="appScreen" class="hidden">
         <div class="header">
             <button class="back-btn hidden" id="backBtn" onclick="goBack()">←</button>
-            <span class="header-title" id="headerTitle">Liet ERP</span>
+            <span id="headerTitle">Liet ERP</span>
         </div>
         <div class="container">
 
@@ -105,7 +126,9 @@
 
             <!-- INVENTARIO -->
             <div id="inventarioScreen" class="hidden">
-                <h3>Inventario</h3>
+                <h3>📦 Inventario</h3>
+                <div class="totales-inv" id="totalesInv"></div>
+                <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
                 <div id="inventarioLista"></div>
             </div>
 
@@ -130,6 +153,20 @@
         </div>
     </div>
 
+    <!-- Barra del carrito de facturación (siempre visible en inventario) -->
+    <div id="carritoBar" class="carrito-bar hidden">
+        <span>🛒 <b id="carritoCount">0</b> productos | <b id="carritoTotal">$0.00</b></span>
+        <button onclick="facturarCarrito()">Facturar</button>
+    </div>
+
+    <!-- Modal ficha de producto + kardex -->
+    <div id="modalProducto" class="modal hidden">
+        <div class="modal-content">
+            <div id="fichaProducto"></div>
+            <button class="btn btn-secondary" style="margin-top:15px;" onclick="cerrarModalProducto()">Cerrar</button>
+        </div>
+    </div>
+
     <div class="toast" id="toast"></div>
 
     <script>
@@ -142,6 +179,7 @@
 
         let productosCache = [];
         let facturaDetalle = [];
+        let carritoFacturacion = JSON.parse(localStorage.getItem('carritoFacturacion') || '[]');
 
         // --- LOGIN ---
         function login() {
@@ -175,9 +213,10 @@
             document.getElementById(screenId).classList.remove('hidden');
             screenHistory.push(screenId);
             document.getElementById('backBtn').classList.remove('hidden');
+            document.getElementById('carritoBar').classList.toggle('hidden', screenId !== 'inventarioScreen');
             if (screenId === 'leadsScreen') cargarLeads();
             if (screenId === 'facturarScreen') cargarProductosFactura();
-            if (screenId === 'inventarioScreen') cargarInventario();
+            if (screenId === 'inventarioScreen') renderInventario();
         }
 
         function goBack() {
@@ -187,6 +226,7 @@
                 document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
                 document.getElementById('menuScreen').classList.remove('hidden');
                 document.getElementById('backBtn').classList.add('hidden');
+                document.getElementById('carritoBar').classList.add('hidden');
             } else {
                 showScreen(prev);
             }
@@ -202,6 +242,7 @@
                 const cached = localStorage.getItem('productosCache');
                 if (cached) productosCache = JSON.parse(cached);
             }
+            renderCarritoBar();
         }
 
         // --- LEADS ---
@@ -230,7 +271,6 @@
         async function facturarDesdeLead(leadId) {
             const { data: lead } = await db.from('leads').select('*').eq('id', leadId).single();
             if (!lead) return;
-            // Jalar productos del lead (texto) al detalle de factura
             facturaDetalle = [];
             if (lead.productos_interes) {
                 const partes = lead.productos_interes.split(', ');
@@ -255,6 +295,7 @@
             document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
             document.getElementById('facturarScreen').classList.remove('hidden');
             document.getElementById('backBtn').classList.remove('hidden');
+            document.getElementById('carritoBar').classList.add('hidden');
             screenHistory.push('leadsScreen');
             screenHistory.push('facturarScreen');
             renderFacturaDetalle();
@@ -350,8 +391,14 @@
         function calcularTotalFactura() {
             let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
             const moneda = document.getElementById('facturaMoneda').value;
-            if (moneda === 'CUP') total *= 970; // Tasa ejemplo
+            const tasa = getTasaCambio();
+            if (moneda === 'CUP') total *= tasa;
             document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`;
+        }
+
+        function getTasaCambio() {
+            const t = localStorage.getItem('tasaCambio');
+            return t ? parseFloat(t) : 970;
         }
 
         async function guardarFactura() {
@@ -360,15 +407,13 @@
             const gestor = document.getElementById('facturaGestor').value || null;
             const moneda = document.getElementById('facturaMoneda').value;
             let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
-            const tasa = moneda === 'CUP' ? 970 : 1;
+            const tasa = moneda === 'CUP' ? getTasaCambio() : 1;
             const totalFactura = moneda === 'CUP' ? total * tasa : total;
-            const comision = gestor ? total * 0.05 : 0;
+            const comision = (gestor && gestor.toUpperCase() !== 'TIENDA') ? total * 0.05 : 0;
 
-            // Generar número de factura secuencial
             const { count } = await db.from('facturas').select('*', { count: 'exact', head: true });
             const numero = `FAC-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
 
-            // Insertar factura
             const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{
                 numero, tipo: 'normal', gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0],
                 subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa, comision_gestor: comision, estado: 'emitida'
@@ -377,14 +422,12 @@
             if (facturaError) { alert('Error: ' + facturaError.message); return; }
             const facturaId = facturaData[0].id;
 
-            // Insertar detalle
             const detalle = facturaDetalle.map(i => ({
                 factura_id: facturaId, producto_id: i.producto_id,
                 cantidad: i.cantidad, precio_unitario: i.precio, subtotal: i.precio * i.cantidad, talla: i.talla
             }));
             await db.from('factura_detalle').insert(detalle);
 
-            // Actualizar stock y movimientos
             for (const item of facturaDetalle) {
                 if (item.producto_id) {
                     const prod = productosCache.find(p => p.id === item.producto_id);
@@ -401,25 +444,155 @@
             showToast('Factura guardada: ' + numero);
             facturaDetalle = [];
             renderFacturaDetalle();
-            cargarDatosIniciales();
+            await cargarDatosIniciales();
         }
 
-        // --- INVENTARIO ---
-        async function cargarInventario() {
-            const cont = document.getElementById('inventarioLista');
-            cont.innerHTML = 'Cargando...';
-            const { data, error } = await db.from('productos').select('*').order('nombre');
-            if (error) { cont.innerHTML = 'Error'; return; }
-            cont.innerHTML = '';
-            data.forEach(p => {
+        // --- INVENTARIO CON CARRITO ---
+        function renderInventario() {
+            const q = (document.getElementById('buscarInv').value || '').toLowerCase();
+            const lista = document.getElementById('inventarioLista');
+            const filtrados = productosCache.filter(p =>
+                (p.nombre && p.nombre.toLowerCase().includes(q)) ||
+                (p.codigo && p.codigo.toLowerCase().includes(q)) ||
+                (p.descripcion && p.descripcion.toLowerCase().includes(q))
+            );
+
+            // Totales
+            const totalProductos = filtrados.length;
+            const totalUnidades = filtrados.reduce((s, p) => s + (p.stock_actual || 0), 0);
+            const totalCosto = filtrados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
+            document.getElementById('totalesInv').innerHTML = `
+                <div><span class="num">${totalProductos}</span><span class="lbl">Productos</span></div>
+                <div><span class="num">${totalUnidades}</span><span class="lbl">Unidades</span></div>
+                <div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>
+            `;
+
+            lista.innerHTML = '';
+            if (filtrados.length === 0) {
+                lista.innerHTML = '<p style="text-align:center;color:#999;">No hay productos que coincidan.</p>';
+                return;
+            }
+            filtrados.forEach(p => {
                 const div = document.createElement('div');
-                div.className = 'list-item';
+                div.className = 'inv-item';
+                div.onclick = (e) => { if (e.target.tagName !== 'BUTTON') abrirFichaProducto(p.id); };
                 div.innerHTML = `
-                    <strong>${p.nombre}</strong>
-                    <small>Código: ${p.codigo || '—'} | Stock: ${p.stock_actual || 0} | Costo: $${p.costo_usd || 0}</small>
+                    <img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'">
+                    <div class="inv-info">
+                        <h4>${p.nombre}</h4>
+                        <small>🔖 ${p.codigo || 's/c'} | 🏷️ ${p.tipo_propiedad || 'propio'}</small>
+                        <small>💰 $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0}</small>
+                    </div>
+                    <div class="inv-actions">
+                        <button class="inv-add" onclick="event.stopPropagation(); agregarAlCarrito('${p.id}')">+ Carrito</button>
+                        <button class="inv-info-btn" onclick="event.stopPropagation(); abrirFichaProducto('${p.id}')">ℹ️ Ficha</button>
+                    </div>
                 `;
-                cont.appendChild(div);
+                lista.appendChild(div);
             });
+        }
+
+        function agregarAlCarrito(productoId) {
+            const prod = productosCache.find(p => p.id === productoId);
+            if (!prod) return;
+            if ((prod.stock_actual || 0) <= 0) { showToast('⚠️ Sin stock'); return; }
+            const existente = carritoFacturacion.find(c => c.producto_id === productoId);
+            if (existente) {
+                existente.cantidad++;
+            } else {
+                carritoFacturacion.push({
+                    producto_id: prod.id,
+                    nombre: prod.nombre,
+                    codigo: prod.codigo,
+                    precio: prod.precio_usd,
+                    cantidad: 1,
+                    imagen: prod.imagen_url
+                });
+            }
+            guardarCarrito();
+            showToast('Añadido al carrito: ' + prod.nombre);
+        }
+
+        function guardarCarrito() {
+            localStorage.setItem('carritoFacturacion', JSON.stringify(carritoFacturacion));
+            renderCarritoBar();
+        }
+
+        function renderCarritoBar() {
+            const bar = document.getElementById('carritoBar');
+            const count = carritoFacturacion.reduce((s, c) => s + c.cantidad, 0);
+            const total = carritoFacturacion.reduce((s, c) => s + c.precio * c.cantidad, 0);
+            document.getElementById('carritoCount').innerText = count;
+            document.getElementById('carritoTotal').innerText = `$${total.toFixed(2)}`;
+            if (count > 0) bar.classList.remove('hidden');
+            else bar.classList.add('hidden');
+        }
+
+        async function facturarCarrito() {
+            if (carritoFacturacion.length === 0) { showToast('Carrito vacío'); return; }
+            facturaDetalle = carritoFacturacion.map(c => ({
+                producto_id: c.producto_id,
+                nombre: c.nombre,
+                precio: c.precio,
+                cantidad: c.cantidad,
+                talla: ''
+            }));
+            carritoFacturacion = [];
+            guardarCarrito();
+            document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById('facturarScreen').classList.remove('hidden');
+            document.getElementById('backBtn').classList.remove('hidden');
+            screenHistory.push('inventarioScreen');
+            screenHistory.push('facturarScreen');
+            renderFacturaDetalle();
+            cargarProductosFactura();
+        }
+
+        // --- FICHA DE PRODUCTO + KARDEX ---
+        async function abrirFichaProducto(productoId) {
+            const prod = productosCache.find(p => p.id === productoId);
+            if (!prod) return;
+            const cont = document.getElementById('fichaProducto');
+            cont.innerHTML = `
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <img src="${prod.imagen_url}" style="width:90px; height:115px; object-fit:cover; border-radius:8px;" onerror="this.src='https://via.placeholder.com/90x115?text=Sin+Imagen'">
+                    <div>
+                        <h3 style="margin:0 0 5px 0;">${prod.nombre}</h3>
+                        <p style="margin:2px 0; font-size:0.9em;">🔖 Código: <b>${prod.codigo || '—'}</b></p>
+                        <p style="margin:2px 0; font-size:0.9em;">💰 Precio: <b>$${prod.precio_usd}</b> | Costo: <b>$${prod.costo_usd || 0}</b></p>
+                        <p style="margin:2px 0; font-size:0.9em;">📦 Stock actual: <b>${prod.stock_actual || 0}</b> | 🏷️ ${prod.tipo_propiedad || 'propio'}</p>
+                    </div>
+                </div>
+                <h4 style="margin-top:15px;">📊 Histórico de movimientos</h4>
+                <div id="kardexCont">Cargando...</div>
+            `;
+            document.getElementById('modalProducto').classList.remove('hidden');
+
+            const { data: movs, error } = await db.from('movimientos_inventario')
+                .select('*').eq('producto_id', productoId).order('creado_en', { ascending: false }).limit(50);
+
+            const kc = document.getElementById('kardexCont');
+            if (error || !movs || movs.length === 0) {
+                kc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin movimientos registrados.</p>';
+                return;
+            }
+            let html = `<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead><tbody>`;
+            movs.forEach(m => {
+                const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES');
+                const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida';
+                html += `<tr>
+                    <td>${fecha}</td>
+                    <td>${m.tipo || '—'}</td>
+                    <td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td>
+                    <td style="font-size:0.8em;">${m.motivo || '—'}</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            kc.innerHTML = html;
+        }
+
+        function cerrarModalProducto() {
+            document.getElementById('modalProducto').classList.add('hidden');
         }
 
         // --- UTILIDADES ---
@@ -430,10 +603,18 @@
             setTimeout(() => t.classList.remove('show'), 2500);
         }
 
-        // Registrar Service Worker
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('sw.js');
         }
+
+        // Cargar tasa de cambio al iniciar
+        async function cargarTasaCambio() {
+            const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
+            if (data && data[0]) {
+                localStorage.setItem('tasaCambio', data[0].tasa_usd_cup);
+            }
+        }
+        cargarTasaCambio();
     </script>
 </body>
 </html>
