@@ -93,6 +93,10 @@
         <label style="font-weight:bold; margin-left:10px;">Buscar:</label>
         <input type="text" id="buscadorLeads" oninput="cargarLeads()" placeholder="Nombre o teléfono..." style="padding:8px; border-radius:5px; border:1px solid #ccc; flex:1; min-width:150px;">
     </div>
+      <label style="font-weight:bold; margin-left:10px;">Filtrar por gestor:</label>
+      <select id="filtroGestor" onchange="cargarLeads()" style="padding:8px; border-radius:5px; border:1px solid #ccc;">
+          <option value="todos">Todos</option>
+      </select>
 
     <table id="tablaLeads">
         <thead>
@@ -240,23 +244,24 @@
         function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
 
         // --- CARGAR TODO ---
-        async function cargarTodo() {
-            await cargarLeads();
-            await cargarProductos();
-            await cargarGestores();
-        }
+  async function cargarTodo() {
+         await cargarGestoresEnFiltro();
+         await cargarLeads();
+         await cargarProductos();
+         await cargarGestores();
+}
 
         // --- LEADS ---
- async function cargarLeads() {
+async function cargarLeads() {
     const tbody = document.querySelector('#tablaLeads tbody');
-    const filtro = document.getElementById('filtroEstado').value;
+    const filtroEstado = document.getElementById('filtroEstado').value;
+    const filtroGestor = document.getElementById('filtroGestor').value;
     const busqueda = document.getElementById('buscadorLeads').value.toLowerCase().trim();
     
     let query = db.from('leads').select('*').order('creado_en', { ascending: false });
     
-    if (filtro !== 'todos') {
-        query = query.eq('estado', filtro);
-    }
+    if (filtroEstado !== 'todos') query = query.eq('estado', filtroEstado);
+    if (filtroGestor !== 'todos') query = query.eq('gestor_codigo', filtroGestor);
     
     const { data, error } = await query;
     
@@ -304,6 +309,23 @@
         `;
         tbody.appendChild(tr);
     });
+}
+ async function cargarGestoresEnFiltro() {
+    const select = document.getElementById('filtroGestor');
+    const { data, error } = await db.from('gestores').select('codigo, nombre').eq('activo', true);
+    if (error) return;
+    select.innerHTML = '<option value="todos">Todos</option>';
+    data.forEach(g => {
+        const opt = document.createElement('option');
+        opt.value = g.codigo;
+        opt.innerText = `${g.nombre} (${g.codigo})`;
+        select.appendChild(opt);
+    });
+    // Añadir también la opción central
+    const optCentral = document.createElement('option');
+    optCentral.value = 'CENTRAL-LIET';
+    optCentral.innerText = 'Cliente Flotante (CENTRAL-LIET)';
+    select.appendChild(optCentral);
 }
         async function cambiarEstado(id, nuevoEstado) {
             await db.from('leads').update({ estado: nuevoEstado }).eq('id', id);
