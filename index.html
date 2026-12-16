@@ -2,242 +2,825 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Comprando con Liet</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Liet ERP</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#d35400">
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f9f9f9; color: #333; margin: 0; padding: 20px; }
-        .header { text-align: center; margin-bottom: 30px; }
-        .header h1 { color: #d35400; font-size: 2.5em; margin: 0; }
-        .header p { color: #777; font-style: italic; }
-        .catalogo { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
-        .producto { background: white; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); overflow: hidden; width: 280px; text-align: center; transition: transform 0.2s; }
-        .producto:hover { transform: translateY(-5px); }
-        .producto img { width: 100%; height: 380px; object-fit: cover; }
-        .producto-info { padding: 15px; }
-        .precio { font-size: 1.2em; font-weight: bold; color: #27ae60; margin: 10px 0; }
-        .btn-agregar { background-color: #e67e22; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%; }
-        .btn-agregar:hover { background-color: #d35400; }
-        .carrito-panel { position: fixed; top: 0; right: -400px; width: 350px; height: 100%; background: white; box-shadow: -4px 0 10px rgba(0,0,0,0.1); transition: right 0.3s; padding: 20px; display: flex; flex-direction: column; z-index: 1000; box-sizing: border-box;}
-        .carrito-panel.abierto { right: 0; }
-        .carrito-items { flex-grow: 1; overflow-y: auto; margin-bottom: 10px; max-height: 40vh; /* Limita la altura de la lista */}
-        .carrito-item { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; justify-content: space-between; }
-        .total { font-size: 1.3em; font-weight: bold; text-align: right; margin-bottom: 20px; }
-        .formulario { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
-        .formulario input { padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
-        .btn-confirmar { background-color: #2980b9; color: white; border: none; padding: 12px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 1.1em; }
-        .btn-confirmar:hover { background-color: #1c5980; }
-        .btn-cerrar { background: none; border: none; font-size: 1.5em; cursor: pointer; align-self: flex-end; }
-        .btn-flotante { position: fixed; bottom: 20px; right: 20px; background: #2980b9; color: white; border: none; border-radius: 50%; width: 60px; height: 60px; font-size: 1.5em; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.2); z-index: 999; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f4f6f9; color: #333; font-size: 15px; }
+        .header { background: #d35400; color: white; padding: 14px; text-align: center; font-size: 1.1em; font-weight: bold; position: sticky; top: 0; z-index: 100; display: flex; align-items: center; justify-content: center; }
+        .back-btn { background: none; border: none; color: white; font-size: 1.3em; position: absolute; left: 15px; cursor: pointer; }
+        .container { padding: 12px; max-width: 700px; margin: 0 auto; padding-bottom: 160px; }
+        .card { background: white; border-radius: 10px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+        .btn { display: block; width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 1em; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+        .btn-primary { background: #2980b9; color: white; }
+        .btn-success { background: #27ae60; color: white; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-warning { background: #f39c12; color: white; }
+        .btn-secondary { background: #95a5a6; color: white; }
+        .btn:active { opacity: 0.8; }
+        input, select, textarea { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 1em; background: white; }
+        label { font-weight: bold; font-size: 0.9em; display: block; margin-bottom: 4px; color: #555; }
+        .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .menu-item { background: white; border-radius: 10px; padding: 18px 10px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.08); cursor: pointer; font-weight: bold; font-size: 0.95em; }
+        .menu-item .icon { font-size: 2em; display: block; margin-bottom: 8px; }
+        .list-item { background: white; padding: 12px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .list-item strong { display: block; margin-bottom: 3px; }
+        .list-item small { color: #777; }
+        .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75em; font-weight: bold; color: white; margin-right: 5px; }
+        .tag-nuevo { background: #2980b9; }
+        .tag-contactado { background: #f39c12; }
+        .tag-cerrado { background: #27ae60; }
+        .tag-perdido { background: #e74c3c; }
+        .total-row { display: flex; justify-content: space-between; font-size: 1.1em; font-weight: bold; margin: 10px 0; }
+        .producto-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; gap: 8px; }
+        .producto-row .prod-nombre { flex: 1 1 100%; font-weight: bold; }
+        .producto-row .prod-controles { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .producto-row .qty { display: flex; align-items: center; gap: 6px; }
+        .producto-row .qty button { width: 32px; height: 32px; border-radius: 50%; border: none; background: #ddd; font-weight: bold; cursor: pointer; font-size: 1em; }
+        .producto-row .qty .del { background: #e74c3c; color: white; }
+        .producto-row .prod-precio { font-weight: bold; color: #27ae60; margin-left: auto; }
+        .hidden { display: none !important; }
+        .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 20px; z-index: 1000; font-size: 0.9em; opacity: 0; transition: opacity 0.3s; max-width: 90%; text-align: center; }
+        .toast.show { opacity: 1; }
+        .inv-item { display: flex; gap: 10px; background: white; border-radius: 8px; padding: 10px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); align-items: center; cursor: pointer; }
+        .inv-item img { width: 60px; height: 80px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+        .inv-info { flex: 1; min-width: 0; }
+        .inv-info h4 { margin: 0 0 4px 0; font-size: 0.9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .inv-info small { color: #777; display: block; font-size: 0.75em; }
+        .inv-actions { display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
+        .inv-actions button { border: none; border-radius: 6px; padding: 6px 8px; font-size: 0.8em; font-weight: bold; cursor: pointer; }
+        .inv-add { background: #27ae60; color: white; }
+        .inv-info-btn { background: #3498db; color: white; }
+        .carrito-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #2c3e50; color: white; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; z-index: 300; box-shadow: 0 -2px 10px rgba(0,0,0,0.2); font-size: 0.9em; }
+        .carrito-bar button { background: #27ae60; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95em; }
+        .carrito-panel { position: fixed; bottom: 52px; left: 0; right: 0; background: white; padding: 12px; box-shadow: 0 -2px 12px rgba(0,0,0,0.2); z-index: 290; max-height: 55vh; overflow-y: auto; border-top: 2px solid #27ae60; }
+        .carrito-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; gap: 6px; font-size: 0.9em; }
+        .carrito-item .car-nombre { flex: 1 1 100%; font-weight: bold; }
+        .carrito-item .qty { display: flex; align-items: center; gap: 6px; }
+        .carrito-item .qty button { width: 30px; height: 30px; border-radius: 50%; border: none; background: #ddd; font-weight: bold; cursor: pointer; }
+        .carrito-item .qty .del { background: #e74c3c; color: white; }
+        .totales-inv { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        .totales-inv div { background: white; padding: 8px; border-radius: 8px; flex: 1; min-width: 90px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .totales-inv .num { font-size: 1.1em; font-weight: bold; color: #d35400; display: block; }
+        .totales-inv .lbl { font-size: 0.7em; color: #777; }
+        .modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 500; display: flex; align-items: center; justify-content: center; padding: 12px; }
+        .modal-content { background: white; border-radius: 12px; padding: 18px; max-width: 600px; width: 100%; max-height: 90vh; overflow-y: auto; }
+        .kardex-table { width: 100%; border-collapse: collapse; font-size: 0.8em; margin-top: 10px; }
+        .kardex-table th, .kardex-table td { padding: 5px; border-bottom: 1px solid #eee; text-align: left; }
+        .kardex-table th { background: #f8f9fa; }
+        .badge-entrada { color: #27ae60; font-weight: bold; }
+        .badge-salida { color: #e74c3c; font-weight: bold; }
+        .row-2 { display: flex; gap: 10px; }
+        .row-2 > div { flex: 1; }
+        @media (min-width: 500px) {
+          .producto-row .prod-nombre, .carrito-item .car-nombre { flex: 1 1 auto; }
+          .producto-row .prod-controles, .carrito-item .qty { flex: 0 0 auto; }
+        }
     </style>
-    <!-- Cargar la librería de Supabase -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-    <button onclick="window.location.href='admin.html'" style="position:fixed; bottom:10px; left:10px; font-size:1.2em; opacity:0.15; cursor:pointer; z-index:500; background:none; border:none;" title="Admin">⚙️</button>
 
-    <div class="header">
-        <h1>Comprando con Liet</h1>
-        <p>¡Date un gusto!</p>
-    </div>
-
-    <div class="catalogo" id="catalogo">
-        <!-- Los productos se cargarán desde Supabase -->
-    </div>
-
-    <button class="btn-flotante" onclick="toggleCarrito()">🛒</button>
-
-    <div class="carrito-panel" id="carrito-panel">
-        <button class="btn-cerrar" onclick="toggleCarrito()">×</button>
-        <h2>Tu Carrito de Interés</h2>
-        <div class="carrito-items" id="carrito-items">
-            <p style="text-align: center; color: #999;">Aún no has agregado ningún vestido.</p>
-        </div>
-        <div class="total" id="total">Total: $0.00</div>
-        
-        <div class="formulario" id="formulario">
-            <h3>Para contactarte:</h3>
-            <input type="text" id="nombre" placeholder="Tu Nombre" required>
-            <input type="tel" id="telefono" placeholder="Tu Teléfono (ej: 55512345)" required>
-            <input type="text" id="reparto" placeholder="Tu Reparto en Camagüey" required>
-            <button class="btn-confirmar" onclick="enviarTelegram()">Confirmar Interés</button>
+    <div id="loginScreen" class="container" style="margin-top: 80px;">
+        <div class="card" style="text-align:center;">
+            <h2 style="color:#d35400;">🔐 Liet ERP</h2>
+            <input type="text" id="loginUser" placeholder="Usuario">
+            <input type="password" id="loginPass" placeholder="Contraseña">
+            <button class="btn btn-primary" onclick="login()">Entrar</button>
+            <div id="loginError" style="color:red; font-size:0.9em;"></div>
         </div>
     </div>
+
+    <div id="appScreen" class="hidden">
+        <div class="header">
+            <button class="back-btn hidden" id="backBtn" onclick="goBack()">←</button>
+            <span id="headerTitle">Liet ERP</span>
+        </div>
+        <div class="container">
+
+            <div id="menuScreen">
+                <div class="menu-grid">
+                    <div class="menu-item" onclick="showScreen('leadsScreen')"><span class="icon">📋</span>Leads</div>
+                    <div class="menu-item" onclick="showScreen('facturarScreen')"><span class="icon">🧾</span>Facturar</div>
+                    <div class="menu-item" onclick="showScreen('inventarioScreen')"><span class="icon">📦</span>Inventario</div>
+                    <div class="menu-item" onclick="showScreen('cobrosScreen')"><span class="icon">💰</span>Cobros</div>
+                    <div class="menu-item" onclick="showScreen('comprasScreen')"><span class="icon">🚚</span>Compras</div>
+                    <div class="menu-item" onclick="showScreen('reportesScreen')"><span class="icon">📊</span>Reportes</div>
+                </div>
+                <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
+            </div>
+
+            <div id="leadsScreen" class="hidden">
+                <h3>Leads</h3>
+                <div id="leadsList"></div>
+            </div>
+
+            <!-- FACTURAR MEJORADA -->
+            <div id="facturarScreen" class="hidden">
+                <h3>Nueva Factura</h3>
+                <label>Buscar producto:</label>
+                <input type="text" id="buscarProducto" oninput="buscarProductos()" placeholder="Nombre o código...">
+                <div id="productosLista" style="max-height: 180px; overflow-y: auto;"></div>
+                <hr>
+                <h4>Detalle de la factura</h4>
+                <div id="facturaDetalle"></div>
+                <div class="total-row"><span>Total:</span><span id="facturaTotal">$0.00</span></div>
+
+                <div class="row-2">
+                    <div>
+                        <label>Moneda:</label>
+                        <select id="facturaMoneda" onchange="calcularTotalFactura()">
+                            <option value="USD">USD</option>
+                            <option value="CUP">CUP</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Tasa USD→CUP:</label>
+                        <input type="number" id="facturaTasa" step="0.01" onchange="calcularTotalFactura()">
+                    </div>
+                </div>
+
+                <label>Cliente:</label>
+                <select id="facturaCliente" onchange="onClienteChange()"></select>
+                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalCliente()">➕ Nuevo cliente</button>
+
+                <label>Gestor:</label>
+                <select id="facturaGestor"></select>
+                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestor()">➕ Nuevo gestor</button>
+
+                <button class="btn btn-success" onclick="guardarFactura(false)">Guardar Factura</button>
+                <button class="btn btn-primary" onclick="guardarFactura(true)">Guardar y Cobrar</button>
+            </div>
+
+            <div id="inventarioScreen" class="hidden">
+                <h3>📦 Inventario</h3>
+                <div class="totales-inv" id="totalesInv"></div>
+                <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
+                <div id="inventarioLista"></div>
+            </div>
+
+            <div id="cobrosScreen" class="hidden">
+                <h3>Cobros</h3>
+                <p>Módulo en construcción...</p>
+            </div>
+
+            <div id="comprasScreen" class="hidden">
+                <h3>Compras</h3>
+                <p>Módulo en construcción...</p>
+            </div>
+
+            <div id="reportesScreen" class="hidden">
+                <h3>Reportes</h3>
+                <p>Módulo en construcción...</p>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="carritoBar" class="carrito-bar hidden">
+        <span onclick="toggleCarritoPanel()" style="cursor:pointer;">🛒 <b id="carritoCount">0</b> | <b id="carritoTotal">$0.00</b> <small>▼</small></span>
+        <button onclick="facturarCarrito()">Facturar</button>
+    </div>
+
+    <div id="carritoPanel" class="carrito-panel hidden">
+        <h4 style="margin:0 0 10px 0;">🛒 Carrito de facturación</h4>
+        <div id="carritoPanelItems"></div>
+    </div>
+
+    <!-- Modal ficha producto -->
+    <div id="modalProducto" class="modal hidden">
+        <div class="modal-content">
+            <div id="fichaProducto"></div>
+            <button class="btn btn-secondary" style="margin-top:15px;" onclick="cerrarModalProducto()">Cerrar</button>
+        </div>
+    </div>
+
+    <!-- Modal nuevo cliente -->
+    <div id="modalCliente" class="modal hidden">
+        <div class="modal-content">
+            <h3>Nuevo Cliente</h3>
+            <label>Nombre:</label>
+            <input type="text" id="nuevoClienteNombre">
+            <label>Teléfono:</label>
+            <input type="text" id="nuevoClienteTelefono">
+            <label>Reparto:</label>
+            <input type="text" id="nuevoClienteReparto">
+            <button class="btn btn-success" onclick="guardarNuevoCliente()">Guardar</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('modalCliente').classList.add('hidden')">Cancelar</button>
+        </div>
+    </div>
+
+    <!-- Modal nuevo gestor -->
+    <div id="modalGestor" class="modal hidden">
+        <div class="modal-content">
+            <h3>Nuevo Gestor</h3>
+            <label>Nombre:</label>
+            <input type="text" id="nuevoGestorNombre">
+            <label>Código (mayúsculas, sin espacios):</label>
+            <input type="text" id="nuevoGestorCodigo">
+            <label>Teléfono:</label>
+            <input type="text" id="nuevoGestorTelefono">
+            <button class="btn btn-success" onclick="guardarNuevoGestor()">Guardar</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('modalGestor').classList.add('hidden')">Cancelar</button>
+        </div>
+    </div>
+
+    <!-- Modal cobro -->
+    <div id="modalCobro" class="modal hidden">
+        <div class="modal-content">
+            <h3>💰 Registrar Cobro</h3>
+            <p id="cobroFacturaInfo"></p>
+            <label>Monto a cobrar:</label>
+            <input type="number" id="cobroMonto" step="0.01">
+            <label>Moneda del cobro:</label>
+            <select id="cobroMoneda">
+                <option value="USD">USD</option>
+                <option value="CUP">CUP</option>
+            </select>
+            <label>Método:</label>
+            <select id="cobroMetodo">
+                <option value="efectivo">Efectivo</option>
+                <option value="transferencia_cup">Transferencia CUP</option>
+                <option value="transferencia_usd">Transferencia USD</option>
+                <option value="zelle">Zelle</option>
+            </select>
+            <label>Notas:</label>
+            <input type="text" id="cobroNotas">
+            <button class="btn btn-success" onclick="confirmarCobro()">Confirmar Cobro</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('modalCobro').classList.add('hidden')">Cancelar</button>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
 
     <script>
-        // --- CONFIGURACIÓN DE SUPABASE ---
         const SUPABASE_URL = 'https://vyzphbrdjiajeepuaobw.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_T2fM5B5cQgUzLlcArCiHvg_keHScstB';
         const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-        let carrito = [];
+        const USUARIO = 'Liet';
+        const PASSWORD = 'Leidys/1976';
 
-        // Cargar productos desde Supabase al iniciar la página
-        async function cargarProductos() {
-            const catalogoDiv = document.getElementById('catalogo');
-            try {
-                const { data: productos, error } = await db
-                    .from('productos')
-                    .select('*')
-                    .eq('activo', true);
+        let productosCache = [];
+        let clientesCache = [];
+        let gestoresCache = [];
+        let facturaDetalle = [];
+        let carritoFacturacion = JSON.parse(localStorage.getItem('carritoFacturacion') || '[]');
+        let facturaActualId = null; // para el cobro
 
-                if (error) throw error;
+        // --- LOGIN ---
+        function login() {
+            const u = document.getElementById('loginUser').value;
+            const p = document.getElementById('loginPass').value;
+            if (u === USUARIO && p === PASSWORD) {
+                localStorage.setItem('erpLoggedIn', 'true');
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('appScreen').classList.remove('hidden');
+                cargarDatosIniciales();
+            } else {
+                document.getElementById('loginError').innerText = 'Usuario o contraseña incorrectos';
+            }
+        }
+        function logout() { localStorage.removeItem('erpLoggedIn'); location.reload(); }
+        if (localStorage.getItem('erpLoggedIn') === 'true') {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('appScreen').classList.remove('hidden');
+            cargarDatosIniciales();
+        }
 
-                catalogoDiv.innerHTML = '';
-                productos.forEach(prod => {
-                    const div = document.createElement('div');
-                    div.className = 'producto';
-                    div.innerHTML = `
-                        <img src="${prod.imagen_url}" alt="${prod.nombre}" onerror="this.src='https://via.placeholder.com/280x380?text=Sin+Imagen'">
-                        <div class="producto-info">
-                            <h3>${prod.nombre}</h3>
-                            <div class="precio">$${prod.precio_usd} USD</div>
-                            <button class="btn-agregar" onclick="agregarAlCarrito('${prod.nombre}', ${prod.precio_usd}, '${prod.id}')">Añadir al Carrito</button>
-                        </div>
-                    `;
-                    catalogoDiv.appendChild(div);
-                });
-            } catch (err) {
-                console.error('Error cargando productos:', err);
-                catalogoDiv.innerHTML = '<p style="color:red;">Error cargando el catálogo. Intenta recargar.</p>';
+        // --- NAVEGACIÓN ---
+        let screenHistory = [];
+        function showScreen(screenId) {
+            document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById(screenId).classList.remove('hidden');
+            screenHistory.push(screenId);
+            document.getElementById('backBtn').classList.remove('hidden');
+            document.getElementById('carritoBar').classList.toggle('hidden', screenId !== 'inventarioScreen' || carritoFacturacion.length === 0);
+            document.getElementById('carritoPanel').classList.add('hidden');
+            if (screenId === 'leadsScreen') cargarLeads();
+            if (screenId === 'facturarScreen') { cargarProductosFactura(); cargarCombos(); }
+            if (screenId === 'inventarioScreen') renderInventario();
+        }
+        function goBack() {
+            screenHistory.pop();
+            const prev = screenHistory.pop() || 'menuScreen';
+            if (prev === 'menuScreen') {
+                document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+                document.getElementById('menuScreen').classList.remove('hidden');
+                document.getElementById('backBtn').classList.add('hidden');
+                document.getElementById('carritoBar').classList.add('hidden');
+                document.getElementById('carritoPanel').classList.add('hidden');
+            } else showScreen(prev);
+        }
+
+        // --- CARGAR DATOS ---
+        async function cargarDatosIniciales() {
+            const { data: prod } = await db.from('productos').select('*').eq('activo', true);
+            if (prod) { productosCache = prod; localStorage.setItem('productosCache', JSON.stringify(prod)); }
+            else { const c = localStorage.getItem('productosCache'); if (c) productosCache = JSON.parse(c); }
+
+            const { data: cli } = await db.from('clientes').select('*').order('nombre');
+            if (cli) clientesCache = cli;
+
+            const { data: ges } = await db.from('gestores').select('*').order('nombre');
+            if (ges) gestoresCache = ges;
+
+            renderCarritoBar();
+        }
+
+        async function cargarCombos() {
+            // Clientes
+            const selCli = document.getElementById('facturaCliente');
+            selCli.innerHTML = '';
+            clientesCache.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.id;
+                opt.textContent = c.nombre;
+                selCli.appendChild(opt);
+            });
+            // Gestores
+            const selGes = document.getElementById('facturaGestor');
+            selGes.innerHTML = '<option value="">-- Sin gestor --</option>';
+            gestoresCache.forEach(g => {
+                const opt = document.createElement('option');
+                opt.value = g.codigo;
+                opt.textContent = `${g.nombre} (${g.codigo})`;
+                selGes.appendChild(opt);
+            });
+            // Tasa
+            const tasaInput = document.getElementById('facturaTasa');
+            if (!tasaInput.value) tasaInput.value = getTasaCambio();
+            calcularTotalFactura();
+        }
+
+        function onClienteChange() {
+            const sel = document.getElementById('facturaCliente');
+            const nombre = sel.options[sel.selectedIndex]?.textContent || '';
+            const selGes = document.getElementById('facturaGestor');
+            if (nombre.toUpperCase().includes('CLIENTE TIENDA')) {
+                // Forzar gestor TIENDA
+                const optTienda = Array.from(selGes.options).find(o => o.value.toUpperCase() === 'TIENDA');
+                if (optTienda) selGes.value = optTienda.value;
             }
         }
 
-        function agregarAlCarrito(nombre, precio, id) {
-            carrito.push({ nombre, precio, id });
-            actualizarCarrito();
-            document.getElementById('carrito-panel').classList.add('abierto');
+        // --- MODALES CLIENTE/GESTOR ---
+        function abrirModalCliente() {
+            document.getElementById('nuevoClienteNombre').value = '';
+            document.getElementById('nuevoClienteTelefono').value = '';
+            document.getElementById('nuevoClienteReparto').value = '';
+            document.getElementById('modalCliente').classList.remove('hidden');
+        }
+        async function guardarNuevoCliente() {
+            const nombre = document.getElementById('nuevoClienteNombre').value.trim();
+            if (!nombre) { alert('Nombre requerido'); return; }
+            const { data, error } = await db.from('clientes').insert([{
+                nombre,
+                telefono: document.getElementById('nuevoClienteTelefono').value,
+                reparto: document.getElementById('nuevoClienteReparto').value
+            }]).select();
+            if (error) { alert('Error: ' + error.message); return; }
+            clientesCache.push(data[0]);
+            document.getElementById('modalCliente').classList.add('hidden');
+            await cargarCombos();
+            document.getElementById('facturaCliente').value = data[0].id;
+            showToast('Cliente creado');
         }
 
-        function toggleCarrito() {
-            const panel = document.getElementById('carrito-panel');
-            panel.classList.toggle('abierto');
+        function abrirModalGestor() {
+            document.getElementById('nuevoGestorNombre').value = '';
+            document.getElementById('nuevoGestorCodigo').value = '';
+            document.getElementById('nuevoGestorTelefono').value = '';
+            document.getElementById('modalGestor').classList.remove('hidden');
+        }
+        async function guardarNuevoGestor() {
+            const nombre = document.getElementById('nuevoGestorNombre').value.trim();
+            const codigo = document.getElementById('nuevoGestorCodigo').value.trim().toUpperCase();
+            if (!nombre || !codigo) { alert('Nombre y código requeridos'); return; }
+            const { data, error } = await db.from('gestores').insert([{
+                nombre, codigo,
+                telefono: document.getElementById('nuevoGestorTelefono').value
+            }]).select();
+            if (error) { alert('Error: ' + error.message); return; }
+            gestoresCache.push(data[0]);
+            document.getElementById('modalGestor').classList.add('hidden');
+            await cargarCombos();
+            document.getElementById('facturaGestor').value = codigo;
+            showToast('Gestor creado');
         }
 
-    function actualizarCarrito() {
-    const contenedor = document.getElementById('carrito-items');
-    const totalElemento = document.getElementById('total');
-    
-    if (carrito.length === 0) {
-        contenedor.innerHTML = '<p style="text-align: center; color: #999;">Aún no has agregado ningún vestido.</p>';
-        totalElemento.innerText = 'Total: $0.00';
-        return;
-    }
+        // --- LEADS ---
+        async function cargarLeads() {
+            const list = document.getElementById('leadsList');
+            list.innerHTML = 'Cargando...';
+            const { data, error } = await db.from('leads').select('*').order('creado_en', { ascending: false });
+            if (error) { list.innerHTML = 'Error al cargar'; return; }
+            if (!data || data.length === 0) { list.innerHTML = '<p>No hay leads.</p>'; return; }
+            list.innerHTML = '';
+            data.forEach(lead => {
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                const estado = lead.estado || 'nuevo';
+                div.innerHTML = `
+                    <strong>${lead.nombre_cliente}</strong>
+                    <small>📞 ${lead.telefono_cliente} | 🏠 ${lead.reparto}</small><br>
+                    <small>📦 ${lead.productos_interes || '—'}</small><br>
+                    <span class="tag tag-${estado}">${estado.toUpperCase()}</span>
+                    <button class="btn btn-warning" style="margin-top:8px; padding:8px; font-size:0.85em;" onclick="facturarDesdeLead('${lead.id}')">Facturar desde este lead</button>
+                `;
+                list.appendChild(div);
+            });
+        }
 
-    contenedor.innerHTML = '';
-    let total = 0;
+        async function facturarDesdeLead(leadId) {
+            const { data: lead } = await db.from('leads').select('*').eq('id', leadId).single();
+            if (!lead) return;
+            facturaDetalle = [];
+            if (lead.productos_interes) {
+                const partes = lead.productos_interes.split(', ');
+                partes.forEach(p => {
+                    const match = p.match(/(.+?) \(\$([\d.]+)\)/);
+                    if (match) {
+                        const nombre = match[1].trim();
+                        const precio = parseFloat(match[2]);
+                        const prod = productosCache.find(pr => pr.nombre === nombre);
+                        facturaDetalle.push({
+                            producto_id: prod ? prod.id : null,
+                            nombre, codigo: prod ? prod.codigo : 's/c',
+                            precio, cantidad: 1, talla: ''
+                        });
+                    }
+                });
+            }
+            // Buscar o crear cliente por nombre
+            let clienteId = clientesCache.find(c => c.nombre.toLowerCase() === lead.nombre_cliente.toLowerCase())?.id;
+            if (!clienteId) {
+                const { data: newCli } = await db.from('clientes').insert([{ nombre: lead.nombre_cliente, telefono: lead.telefono_cliente, reparto: lead.reparto }]).select();
+                if (newCli) { clientesCache.push(newCli[0]); clienteId = newCli[0].id; }
+            }
+            document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById('facturarScreen').classList.remove('hidden');
+            document.getElementById('backBtn').classList.remove('hidden');
+            document.getElementById('carritoBar').classList.add('hidden');
+            document.getElementById('carritoPanel').classList.add('hidden');
+            screenHistory.push('leadsScreen');
+            screenHistory.push('facturarScreen');
+            renderFacturaDetalle();
+            cargarProductosFactura();
+            await cargarCombos();
+            if (clienteId) document.getElementById('facturaCliente').value = clienteId;
+            if (lead.gestor_codigo) document.getElementById('facturaGestor').value = lead.gestor_codigo;
+        }
 
-    carrito.forEach((item, index) => {
-        total += item.precio;
-        const div = document.createElement('div');
-        div.className = 'carrito-item';
-        div.innerHTML = `
-            <span>${item.nombre}</span>
-            <span style="display:flex; align-items:center; gap:8px;">
-                $${item.precio}
-                <button onclick="quitarDelCarrito(${index})" style="background:none; border:none; cursor:pointer; font-size:1.1em; color:#e74c3c;" title="Quitar">🗑️</button>
-            </span>
-        `;
-        contenedor.appendChild(div);
-    });
+        // --- FACTURACIÓN ---
+        function cargarProductosFactura() {
+            const lista = document.getElementById('productosLista');
+            lista.innerHTML = '';
+            productosCache.forEach(p => {
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                div.style.display = 'flex';
+                div.style.justifyContent = 'space-between';
+                div.style.alignItems = 'center';
+                div.innerHTML = `
+                    <span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span>
+                    <button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>
+                `;
+                lista.appendChild(div);
+            });
+        }
+        function buscarProductos() {
+            const q = document.getElementById('buscarProducto').value.toLowerCase();
+            const lista = document.getElementById('productosLista');
+            lista.innerHTML = '';
+            productosCache.filter(p => p.nombre.toLowerCase().includes(q) || (p.codigo && p.codigo.toLowerCase().includes(q))).forEach(p => {
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                div.style.display = 'flex';
+                div.style.justifyContent = 'space-between';
+                div.style.alignItems = 'center';
+                div.innerHTML = `
+                    <span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span>
+                    <button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>
+                `;
+                lista.appendChild(div);
+            });
+        }
+        function agregarAFactura(productoId) {
+            const prod = productosCache.find(p => p.id === productoId);
+            if (!prod) return;
+            const existing = facturaDetalle.find(f => f.producto_id === productoId);
+            if (existing) existing.cantidad++;
+            else facturaDetalle.push({ producto_id: prod.id, nombre: prod.nombre, codigo: prod.codigo, precio: prod.precio_usd, cantidad: 1, talla: '' });
+            renderFacturaDetalle();
+        }
+        function renderFacturaDetalle() {
+            const cont = document.getElementById('facturaDetalle');
+            cont.innerHTML = '';
+            if (facturaDetalle.length === 0) {
+                cont.innerHTML = '<p style="color:#999; font-size:0.9em;">No hay productos en la factura.</p>';
+                calcularTotalFactura(); return;
+            }
+            facturaDetalle.forEach((item, idx) => {
+                const div = document.createElement('div');
+                div.className = 'producto-row';
+                div.innerHTML = `
+                    <div class="prod-nombre">${item.codigo || 's/c'} - ${item.nombre}</div>
+                    <div class="prod-controles">
+                        <div class="qty">
+                            <button onclick="cambiarCantidad(${idx}, -1)">-</button>
+                            <span>${item.cantidad}</span>
+                            <button onclick="cambiarCantidad(${idx}, 1)">+</button>
+                            <button class="del" onclick="quitarDeFactura(${idx})">×</button>
+                        </div>
+                        <span class="prod-precio">$${(item.precio * item.cantidad).toFixed(2)}</span>
+                    </div>
+                `;
+                cont.appendChild(div);
+            });
+            calcularTotalFactura();
+        }
+        function cambiarCantidad(idx, delta) {
+            facturaDetalle[idx].cantidad += delta;
+            if (facturaDetalle[idx].cantidad < 1) facturaDetalle.splice(idx, 1);
+            renderFacturaDetalle();
+        }
+        function quitarDeFactura(idx) { facturaDetalle.splice(idx, 1); renderFacturaDetalle(); }
+        function getTasaCambio() {
+            const input = document.getElementById('facturaTasa');
+            if (input && input.value) return parseFloat(input.value);
+            const t = localStorage.getItem('tasaCambio');
+            return t ? parseFloat(t) : 970;
+        }
+        function calcularTotalFactura() {
+            let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
+            const moneda = document.getElementById('facturaMoneda').value;
+            const tasa = getTasaCambio();
+            if (moneda === 'CUP') total *= tasa;
+            document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`;
+        }
 
-    totalElemento.innerText = `Total: $${total.toFixed(2)}`;
-}
+        async function guardarFactura(cobrar) {
+            if (facturaDetalle.length === 0) { alert('Agrega productos'); return; }
 
-function quitarDelCarrito(index) {
-    carrito.splice(index, 1); // Elimina el producto del array
-    actualizarCarrito(); // Vuelve a dibujar el carrito y recalcular el total
-}        
+            // Validar stock
+            for (const item of facturaDetalle) {
+                if (item.producto_id) {
+                    const prod = productosCache.find(p => p.id === item.producto_id);
+                    if (prod && (prod.stock_actual || 0) < item.cantidad) {
+                        alert(`⚠️ Stock insuficiente para ${prod.nombre}. Disponible: ${prod.stock_actual || 0}`);
+                        return;
+                    }
+                }
+            }
 
-async function enviarTelegram() {
-    if (carrito.length === 0) {
-        alert("Por favor, agrega al menos un vestido al carrito antes de confirmar.");
-        return;
-    }
+            const clienteId = document.getElementById('facturaCliente').value;
+            const clienteNombre = document.getElementById('facturaCliente').options[document.getElementById('facturaCliente').selectedIndex]?.textContent || 'CLIENTE TIENDA';
+            const gestor = document.getElementById('facturaGestor').value || null;
+            const moneda = document.getElementById('facturaMoneda').value;
+            const tasa = getTasaCambio();
+            let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
+            const totalFactura = moneda === 'CUP' ? total * tasa : total;
+            const comision = (gestor && gestor.toUpperCase() !== 'TIENDA') ? total * 0.05 : 0;
 
-    const nombre = document.getElementById('nombre').value;
-    const telefono = document.getElementById('telefono').value;
-    const reparto = document.getElementById('reparto').value;
+            const { count } = await db.from('facturas').select('*', { count: 'exact', head: true });
+            const numero = `FAC-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
 
-    if (!nombre || !telefono || !reparto) {
-        alert("Por favor, llena todos los campos (Nombre, Teléfono y Reparto).");
-        return;
-    }
+            const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{
+                numero, tipo: 'normal', cliente_id: clienteId || null, cliente_nombre: clienteNombre,
+                gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0],
+                subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa,
+                comision_gestor: comision, estado: 'emitida'
+            }]).select();
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const refGestor = urlParams.get('ref');
-    const origen = refGestor ? refGestor : 'CENTRAL-LIET';
+            if (facturaError) { alert('Error: ' + facturaError.message); return; }
+            const facturaId = facturaData[0].id;
 
-    let total = carrito.reduce((sum, item) => sum + item.precio, 0);
+            const detalle = facturaDetalle.map(i => ({
+                factura_id: facturaId, producto_id: i.producto_id,
+                cantidad: i.cantidad, precio_unitario: i.precio, subtotal: i.precio * i.cantidad, talla: i.talla
+            }));
+            await db.from('factura_detalle').insert(detalle);
 
-    // Preparar lista de productos como texto
-    let productosTexto = carrito.map(item => `${item.nombre} ($${item.precio})`).join(', ');
+            for (const item of facturaDetalle) {
+                if (item.producto_id) {
+                    const prod = productosCache.find(p => p.id === item.producto_id);
+                    if (prod) {
+                        await db.from('productos').update({ stock_actual: (prod.stock_actual || 0) - item.cantidad }).eq('id', prod.id);
+                        await db.from('movimientos_inventario').insert([{
+                            producto_id: prod.id, tipo: 'salida_venta', cantidad: -item.cantidad,
+                            motivo: `Venta ${numero}`, referencia_id: facturaId
+                        }]);
+                    }
+                }
+            }
 
-    // 1. Guardar en Supabase (Lead) - SIN .select()
-    try {
-        const { error: leadError } = await db
-            .from('leads')
-            .insert([{
-                nombre_cliente: nombre,
-                telefono_cliente: telefono,
-                reparto: reparto,
-                gestor_codigo: origen,
-                total_estimado: total,
-                productos_interes: productosTexto  // <-- nuevo campo
+            showToast('Factura guardada: ' + numero);
+            facturaDetalle = [];
+            renderFacturaDetalle();
+            await cargarDatosIniciales();
+
+            if (cobrar) {
+                facturaActualId = facturaId;
+                document.getElementById('cobroFacturaInfo').innerText = `${numero} — ${clienteNombre} — Total: ${moneda} ${totalFactura.toFixed(2)}`;
+                document.getElementById('cobroMonto').value = totalFactura.toFixed(2);
+                document.getElementById('cobroMoneda').value = moneda;
+                document.getElementById('cobroMetodo').value = 'efectivo';
+                document.getElementById('cobroNotas').value = '';
+                document.getElementById('modalCobro').classList.remove('hidden');
+            }
+        }
+
+        async function confirmarCobro() {
+            const monto = parseFloat(document.getElementById('cobroMonto').value);
+            const moneda = document.getElementById('cobroMoneda').value;
+            const metodo = document.getElementById('cobroMetodo').value;
+            const notas = document.getElementById('cobroNotas').value;
+            if (!monto || monto <= 0) { alert('Monto inválido'); return; }
+            const tasa = getTasaCambio();
+
+            const { error } = await db.from('cobros').insert([{
+                factura_id: facturaActualId, monto, moneda, tasa_cambio: tasa,
+                metodo, fecha: new Date().toISOString().split('T')[0], notas
             }]);
+            if (error) { alert('Error: ' + error.message); return; }
 
-        if (leadError) throw leadError;
+            // Verificar si ya está pagada totalmente
+            const { data: fact } = await db.from('facturas').select('total, moneda, tasa_cambio').eq('id', facturaActualId).single();
+            const { data: cobs } = await db.from('cobros').select('monto, moneda').eq('factura_id', facturaActualId);
+            let pagadoUSD = 0;
+            cobs.forEach(c => { pagadoUSD += c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto; });
+            const totalUSD = fact.moneda === 'CUP' ? fact.total / (fact.tasa_cambio || 970) : fact.total;
+            const estado = pagadoUSD >= totalUSD - 0.01 ? 'pagada' : 'parcial';
+            await db.from('facturas').update({ estado }).eq('id', facturaActualId);
 
-        // 2. Enviar a Telegram
-        const TOKEN = '9022244088:AAEte6_ovS5gJhZ97cjXfnslYT9HwHLvJuU';
-        const CHAT_ID = '1225079902';
-        const URL = `https://api.telegram.org/bot${TOKEN}/sendMessage`;
+            document.getElementById('modalCobro').classList.add('hidden');
+            showToast('Cobro registrado. Factura ' + estado);
+        }
 
-        let mensaje = `🛍️ *NUEVO LEAD - COMPRANDO CON LIET* 🛍️\n\n`;
-        mensaje += `👤 *Cliente:* ${nombre}\n`;
-        mensaje += `📞 *Teléfono:* ${telefono}\n`;
-        mensaje += `🏠 *Reparto:* ${reparto}\n`;
-        mensaje += `🔗 *Origen:* ${origen}\n\n`;
-        mensaje += `📦 *Productos de Interés:*\n`;
-        carrito.forEach(item => {
-            mensaje += `   • ${item.nombre} - $${item.precio}\n`;
-        });
-        mensaje += `\n💰 *Total Estimado:* $${total.toFixed(2)}`;
+        // --- INVENTARIO ---
+        function renderInventario() {
+            const q = (document.getElementById('buscarInv').value || '').toLowerCase();
+            const lista = document.getElementById('inventarioLista');
+            const filtrados = productosCache.filter(p =>
+                (p.nombre && p.nombre.toLowerCase().includes(q)) ||
+                (p.codigo && p.codigo.toLowerCase().includes(q)) ||
+                (p.descripcion && p.descripcion.toLowerCase().includes(q))
+            );
+            const totalProductos = filtrados.length;
+            const totalUnidades = filtrados.reduce((s, p) => s + (p.stock_actual || 0), 0);
+            const totalCosto = filtrados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
+            document.getElementById('totalesInv').innerHTML = `
+                <div><span class="num">${totalProductos}</span><span class="lbl">Productos</span></div>
+                <div><span class="num">${totalUnidades}</span><span class="lbl">Unidades</span></div>
+                <div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>
+            `;
+            lista.innerHTML = '';
+            if (filtrados.length === 0) {
+                lista.innerHTML = '<p style="text-align:center;color:#999;">No hay productos que coincidan.</p>';
+                renderCarritoBar(); return;
+            }
+            filtrados.forEach(p => {
+                const div = document.createElement('div');
+                div.className = 'inv-item';
+                div.onclick = (e) => { if (e.target.tagName !== 'BUTTON') abrirFichaProducto(p.id); };
+                div.innerHTML = `
+                    <img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'">
+                    <div class="inv-info">
+                        <h4>${p.nombre}</h4>
+                        <small>🔖 ${p.codigo || 's/c'} | 🏷️ ${p.tipo_propiedad || 'propio'}</small>
+                        <small>💰 $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0}</small>
+                    </div>
+                    <div class="inv-actions">
+                        <button class="inv-add" onclick="event.stopPropagation(); agregarAlCarrito('${p.id}')">+ Carrito</button>
+                        <button class="inv-info-btn" onclick="event.stopPropagation(); abrirFichaProducto('${p.id}')">ℹ️ Ficha</button>
+                    </div>
+                `;
+                lista.appendChild(div);
+            });
+            renderCarritoBar();
+        }
+        function agregarAlCarrito(productoId) {
+            const prod = productosCache.find(p => p.id === productoId);
+            if (!prod) return;
+            if ((prod.stock_actual || 0) <= 0) { showToast('⚠️ Sin stock'); return; }
+            const existente = carritoFacturacion.find(c => c.producto_id === productoId);
+            if (existente) existente.cantidad++;
+            else carritoFacturacion.push({ producto_id: prod.id, nombre: prod.nombre, codigo: prod.codigo, precio: prod.precio_usd, cantidad: 1, imagen: prod.imagen_url });
+            guardarCarrito();
+            showToast('Añadido: ' + prod.nombre);
+        }
+        function guardarCarrito() {
+            localStorage.setItem('carritoFacturacion', JSON.stringify(carritoFacturacion));
+            renderCarritoBar();
+            if (!document.getElementById('carritoPanel').classList.contains('hidden')) renderCarritoPanel();
+        }
+        function renderCarritoBar() {
+            const bar = document.getElementById('carritoBar');
+            const count = carritoFacturacion.reduce((s, c) => s + c.cantidad, 0);
+            const total = carritoFacturacion.reduce((s, c) => s + c.precio * c.cantidad, 0);
+            document.getElementById('carritoCount').innerText = count;
+            document.getElementById('carritoTotal').innerText = `$${total.toFixed(2)}`;
+            const enInventario = !document.getElementById('inventarioScreen').classList.contains('hidden');
+            if (count > 0 && enInventario) bar.classList.remove('hidden');
+            else { bar.classList.add('hidden'); document.getElementById('carritoPanel').classList.add('hidden'); }
+        }
+        function toggleCarritoPanel() {
+            const panel = document.getElementById('carritoPanel');
+            panel.classList.toggle('hidden');
+            if (!panel.classList.contains('hidden')) renderCarritoPanel();
+        }
+        function renderCarritoPanel() {
+            const cont = document.getElementById('carritoPanelItems');
+            cont.innerHTML = '';
+            if (carritoFacturacion.length === 0) { cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Carrito vacío.</p>'; return; }
+            carritoFacturacion.forEach((item, idx) => {
+                const div = document.createElement('div');
+                div.className = 'carrito-item';
+                div.innerHTML = `
+                    <div class="car-nombre">${item.codigo || 's/c'} - ${item.nombre}</div>
+                    <div class="qty">
+                        <button onclick="cambiarCantidadCarrito(${idx}, -1)">-</button>
+                        <span>${item.cantidad}</span>
+                        <button onclick="cambiarCantidadCarrito(${idx}, 1)">+</button>
+                        <button class="del" onclick="quitarDelCarrito(${idx})">×</button>
+                    </div>
+                    <span class="prod-precio">$${(item.precio * item.cantidad).toFixed(2)}</span>
+                `;
+                cont.appendChild(div);
+            });
+        }
+        function cambiarCantidadCarrito(idx, delta) {
+            carritoFacturacion[idx].cantidad += delta;
+            if (carritoFacturacion[idx].cantidad < 1) carritoFacturacion.splice(idx, 1);
+            guardarCarrito();
+        }
+        function quitarDelCarrito(idx) { carritoFacturacion.splice(idx, 1); guardarCarrito(); }
+        async function facturarCarrito() {
+            if (carritoFacturacion.length === 0) { showToast('Carrito vacío'); return; }
+            facturaDetalle = carritoFacturacion.map(c => ({ producto_id: c.producto_id, nombre: c.nombre, codigo: c.codigo, precio: c.precio, cantidad: c.cantidad, talla: '' }));
+            carritoFacturacion = [];
+            guardarCarrito();
+            document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById('facturarScreen').classList.remove('hidden');
+            document.getElementById('backBtn').classList.remove('hidden');
+            document.getElementById('carritoBar').classList.add('hidden');
+            document.getElementById('carritoPanel').classList.add('hidden');
+            screenHistory.push('inventarioScreen');
+            screenHistory.push('facturarScreen');
+            renderFacturaDetalle();
+            cargarProductosFactura();
+            await cargarCombos();
+        }
 
-        await fetch(URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                chat_id: CHAT_ID,
-                text: mensaje,
-                parse_mode: 'Markdown'
-            })
-        });
+        // --- FICHA PRODUCTO ---
+        async function abrirFichaProducto(productoId) {
+            const prod = productosCache.find(p => p.id === productoId);
+            if (!prod) return;
+            const cont = document.getElementById('fichaProducto');
+            cont.innerHTML = `
+                <div style="display:flex; gap:12px; align-items:flex-start;">
+                    <img src="${prod.imagen_url}" style="width:90px; height:115px; object-fit:cover; border-radius:8px;" onerror="this.src='https://via.placeholder.com/90x115?text=Sin+Imagen'">
+                    <div>
+                        <h3 style="margin:0 0 5px 0;">${prod.nombre}</h3>
+                        <p style="margin:2px 0; font-size:0.9em;">🔖 Código: <b>${prod.codigo || '—'}</b></p>
+                        <p style="margin:2px 0; font-size:0.9em;">💰 Precio: <b>$${prod.precio_usd}</b> | Costo: <b>$${prod.costo_usd || 0}</b></p>
+                        <p style="margin:2px 0; font-size:0.9em;">📦 Stock actual: <b>${prod.stock_actual || 0}</b> | 🏷️ ${prod.tipo_propiedad || 'propio'}</p>
+                    </div>
+                </div>
+                <h4 style="margin-top:15px;">📊 Histórico de movimientos</h4>
+                <div id="kardexCont">Cargando...</div>
+            `;
+            document.getElementById('modalProducto').classList.remove('hidden');
+            const { data: movs } = await db.from('movimientos_inventario').select('*').eq('producto_id', productoId).order('creado_en', { ascending: false }).limit(50);
+            const kc = document.getElementById('kardexCont');
+            if (!movs || movs.length === 0) { kc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin movimientos.</p>'; return; }
+            let html = `<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead><tbody>`;
+            movs.forEach(m => {
+                const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES');
+                const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida';
+                html += `<tr><td>${fecha}</td><td>${m.tipo || '—'}</td><td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td><td style="font-size:0.8em;">${m.motivo || '—'}</td></tr>`;
+            });
+            html += '</tbody></table>';
+            kc.innerHTML = html;
+        }
+        function cerrarModalProducto() { document.getElementById('modalProducto').classList.add('hidden'); }
 
-        alert("¡Gracias! Hemos recibido tu interés. Un vendedor se contactará contigo pronto.");
-        carrito = [];
-        actualizarCarrito();
-        document.getElementById('carrito-panel').classList.remove('abierto');
-        document.getElementById('nombre').value = '';
-        document.getElementById('telefono').value = '';
-        document.getElementById('reparto').value = '';
-
-    } catch (error) {
-        console.error('Error:', error);
-        alert("Hubo un error al guardar tu interés. Por favor intenta de nuevo.");
-    }
-}
-
-        // Iniciar carga de productos
-        cargarProductos();
+        // --- UTILIDADES ---
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2500);
+        }
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+        async function cargarTasaCambio() {
+            const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
+            if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup);
+        }
+        cargarTasaCambio();
     </script>
-    <!-- Botón flotante de WhatsApp -->
-<a href="https://wa.me/5354046610?text=Hola,%20estoy%20interesado%20en%20los%20vestidos%20de%20Comprando%20con%20Liet" 
-   target="_blank" 
-   style="position:fixed; bottom:90px; right:20px; background:#25D366; color:white; border-radius:50%; width:60px; height:60px; display:flex; align-items:center; justify-content:center; font-size:1.8em; box-shadow:0 4px 10px rgba(0,0,0,0.3); z-index:998; text-decoration:none;"
-   title="Contactar por WhatsApp">
-    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="white">
-        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-    </svg>
-</a>
 </body>
 </html>
