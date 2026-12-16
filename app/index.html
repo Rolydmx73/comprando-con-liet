@@ -104,6 +104,7 @@
                 <div class="menu-grid">
                     <div class="menu-item" onclick="showScreen('leadsScreen')"><span class="icon">📋</span>Leads</div>
                     <div class="menu-item" onclick="showScreen('facturarScreen')"><span class="icon">🧾</span>Facturar</div>
+                    <div class="menu-item" onclick="showScreen('facturasScreen')"><span class="icon">📄</span>Facturas</div>
                     <div class="menu-item" onclick="showScreen('inventarioScreen')"><span class="icon">📦</span>Inventario</div>
                     <div class="menu-item" onclick="showScreen('cobrosScreen')"><span class="icon">💰</span>Cobros</div>
                     <div class="menu-item" onclick="showScreen('comprasScreen')"><span class="icon">🚚</span>Compras</div>
@@ -117,7 +118,7 @@
                 <div id="leadsList"></div>
             </div>
 
-            <!-- FACTURAR MEJORADA -->
+            <!-- FACTURAR -->
             <div id="facturarScreen" class="hidden">
                 <h3>Nueva Factura</h3>
                 <label>Buscar producto:</label>
@@ -142,18 +143,47 @@
                     </div>
                 </div>
 
-               <label>Cliente:</label>
-               <select id="facturaCliente" onchange="onClienteChange()"></select>
-               <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalClientes()">👥 Gestionar clientes</button>
+                <label>Cliente:</label>
+                <select id="facturaCliente" onchange="onClienteChange()"></select>
+                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalClientes()">👥 Gestionar clientes</button>
 
-               <label>Gestor:</label>
-               <select id="facturaGestor"></select>
-               <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestores()">🎯 Gestionar gestores</button>
+                <label>Gestor:</label>
+                <select id="facturaGestor"></select>
+                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestores()">🎯 Gestionar gestores</button>
 
                 <button class="btn btn-success" onclick="guardarFactura(false)">Guardar Factura</button>
                 <button class="btn btn-primary" onclick="guardarFactura(true)">Guardar y Cobrar</button>
             </div>
 
+            <!-- HISTÓRICO DE FACTURAS -->
+            <div id="facturasScreen" class="hidden">
+                <h3>📄 Histórico de Facturas</h3>
+                <div class="card" style="padding:10px;">
+                    <label>Buscar (Nº factura, cliente, producto):</label>
+                    <input type="text" id="filtroFacturaTexto" oninput="cargarFacturas()" placeholder="FAC-2026-001, cliente, código...">
+                    <div class="row-2">
+                        <div><label>Desde:</label><input type="date" id="filtroFacturaDesde" onchange="cargarFacturas()"></div>
+                        <div><label>Hasta:</label><input type="date" id="filtroFacturaHasta" onchange="cargarFacturas()"></div>
+                    </div>
+                    <div class="row-2">
+                        <div><label>Gestor:</label><select id="filtroFacturaGestor" onchange="cargarFacturas()"></select></div>
+                        <div><label>Estado:</label>
+                            <select id="filtroFacturaEstado" onchange="cargarFacturas()">
+                                <option value="todos">Todos</option>
+                                <option value="emitida">Emitida</option>
+                                <option value="parcial">Parcial</option>
+                                <option value="pagada">Pagada</option>
+                                <option value="anulada">Anulada</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosFacturas()">🗑️ Limpiar filtros</button>
+                </div>
+                <div class="totales-inv" id="totalesFacturas"></div>
+                <div id="facturasLista"></div>
+            </div>
+
+            <!-- INVENTARIO -->
             <div id="inventarioScreen" class="hidden">
                 <h3>📦 Inventario</h3>
                 <div class="totales-inv" id="totalesInv"></div>
@@ -161,9 +191,9 @@
                 <div id="inventarioLista"></div>
             </div>
 
+            <!-- COBROS -->
             <div id="cobrosScreen" class="hidden">
-                <h3>Cobros</h3>
-                <p>Módulo en construcción...</p>
+                <h3>💰 Cobros (CxC)</h3>
             </div>
 
             <div id="comprasScreen" class="hidden">
@@ -189,7 +219,6 @@
         <div id="carritoPanelItems"></div>
     </div>
 
-    <!-- Modal ficha producto -->
     <div id="modalProducto" class="modal hidden">
         <div class="modal-content">
             <div id="fichaProducto"></div>
@@ -197,58 +226,14 @@
         </div>
     </div>
 
-<!-- Modal gestión de clientes -->
-<div id="modalClientes" class="modal hidden">
-    <div class="modal-content">
-        <h3>👥 Gestión de Clientes</h3>
-        <input type="text" id="buscarClienteModal" oninput="renderListaClientesModal()" placeholder="🔍 Buscar por nombre o teléfono...">
-        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormCliente(null)">➕ Nuevo cliente</button>
-        <div id="listaClientesModal" style="max-height: 300px; overflow-y: auto; margin-top:10px;"></div>
-
-        <!-- Formulario inline -->
-        <div id="formCliente" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
-            <h4 id="formClienteTitulo">Nuevo Cliente</h4>
-            <input type="hidden" id="formClienteId">
-            <label>Nombre:</label>
-            <input type="text" id="formClienteNombre">
-            <label>Teléfono:</label>
-            <input type="text" id="formClienteTelefono">
-            <label>Reparto:</label>
-            <input type="text" id="formClienteReparto">
-            <button class="btn btn-success" onclick="guardarFormCliente()">Guardar</button>
-            <button class="btn btn-secondary" onclick="document.getElementById('formCliente').classList.add('hidden')">Cancelar</button>
+    <div id="modalFactura" class="modal hidden">
+        <div class="modal-content">
+            <div id="detalleFacturaCont"></div>
+            <div id="facturaAcciones" style="margin-top:15px;"></div>
+            <button class="btn btn-secondary" style="margin-top:10px;" onclick="cerrarModalFactura()">Cerrar</button>
         </div>
-
-        <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalClientes').classList.add('hidden')">Cerrar</button>
     </div>
-</div>
 
-<!-- Modal gestión de gestores -->
-<div id="modalGestores" class="modal hidden">
-    <div class="modal-content">
-        <h3>🎯 Gestión de Gestores</h3>
-        <input type="text" id="buscarGestorModal" oninput="renderListaGestoresModal()" placeholder="🔍 Buscar por nombre o código...">
-        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormGestor(null)">➕ Nuevo gestor</button>
-        <div id="listaGestoresModal" style="max-height: 300px; overflow-y: auto; margin-top:10px;"></div>
-
-        <div id="formGestor" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
-            <h4 id="formGestorTitulo">Nuevo Gestor</h4>
-            <input type="hidden" id="formGestorId">
-            <label>Nombre:</label>
-            <input type="text" id="formGestorNombre">
-            <label>Código (mayúsculas, sin espacios):</label>
-            <input type="text" id="formGestorCodigo">
-            <label>Teléfono:</label>
-            <input type="text" id="formGestorTelefono">
-            <button class="btn btn-success" onclick="guardarFormGestor()">Guardar</button>
-            <button class="btn btn-secondary" onclick="document.getElementById('formGestor').classList.add('hidden')">Cancelar</button>
-        </div>
-
-        <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalGestores').classList.add('hidden')">Cerrar</button>
-    </div>
-</div>
-
-    <!-- Modal cobro -->
     <div id="modalCobro" class="modal hidden">
         <div class="modal-content">
             <h3>💰 Registrar Cobro</h3>
@@ -256,10 +241,7 @@
             <label>Monto a cobrar:</label>
             <input type="number" id="cobroMonto" step="0.01">
             <label>Moneda del cobro:</label>
-            <select id="cobroMoneda">
-                <option value="USD">USD</option>
-                <option value="CUP">CUP</option>
-            </select>
+            <select id="cobroMoneda"><option value="USD">USD</option><option value="CUP">CUP</option></select>
             <label>Método:</label>
             <select id="cobroMetodo">
                 <option value="efectivo">Efectivo</option>
@@ -274,24 +256,59 @@
         </div>
     </div>
 
+    <!-- Modal gestión de clientes -->
+    <div id="modalClientes" class="modal hidden">
+        <div class="modal-content">
+            <h3>👥 Gestión de Clientes</h3>
+            <input type="text" id="buscarClienteModal" oninput="renderListaClientesModal()" placeholder="🔍 Buscar...">
+            <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormCliente(null)">➕ Nuevo cliente</button>
+            <div id="listaClientesModal" style="max-height: 250px; overflow-y: auto; margin-top:10px;"></div>
+            <div id="formCliente" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
+                <h4 id="formClienteTitulo">Nuevo Cliente</h4>
+                <input type="hidden" id="formClienteId">
+                <label>Nombre:</label><input type="text" id="formClienteNombre">
+                <label>Teléfono:</label><input type="text" id="formClienteTelefono">
+                <label>Reparto:</label><input type="text" id="formClienteReparto">
+                <button class="btn btn-success" onclick="guardarFormCliente()">Guardar</button>
+                <button class="btn btn-secondary" onclick="document.getElementById('formCliente').classList.add('hidden')">Cancelar</button>
+            </div>
+            <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalClientes').classList.add('hidden')">Cerrar</button>
+        </div>
+    </div>
+
+    <!-- Modal gestión de gestores -->
+    <div id="modalGestores" class="modal hidden">
+        <div class="modal-content">
+            <h3>🎯 Gestión de Gestores</h3>
+            <input type="text" id="buscarGestorModal" oninput="renderListaGestoresModal()" placeholder="🔍 Buscar...">
+            <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormGestor(null)">➕ Nuevo gestor</button>
+            <div id="listaGestoresModal" style="max-height: 250px; overflow-y: auto; margin-top:10px;"></div>
+            <div id="formGestor" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
+                <h4 id="formGestorTitulo">Nuevo Gestor</h4>
+                <input type="hidden" id="formGestorId">
+                <label>Nombre:</label><input type="text" id="formGestorNombre">
+                <label>Código:</label><input type="text" id="formGestorCodigo">
+                <label>Teléfono:</label><input type="text" id="formGestorTelefono">
+                <button class="btn btn-success" onclick="guardarFormGestor()">Guardar</button>
+                <button class="btn btn-secondary" onclick="document.getElementById('formGestor').classList.add('hidden')">Cancelar</button>
+            </div>
+            <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalGestores').classList.add('hidden')">Cerrar</button>
+        </div>
+    </div>
+
     <div class="toast" id="toast"></div>
 
     <script>
         const SUPABASE_URL = 'https://vyzphbrdjiajeepuaobw.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_T2fM5B5cQgUzLlcArCiHvg_keHScstB';
         const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
         const USUARIO = 'Liet';
         const PASSWORD = 'Leidys/1976';
-
-        let productosCache = [];
-        let clientesCache = [];
-        let gestoresCache = [];
+        let productosCache = [], clientesCache = [], gestoresCache = [], facturasCache = [];
         let facturaDetalle = [];
         let carritoFacturacion = JSON.parse(localStorage.getItem('carritoFacturacion') || '[]');
-        let facturaActualId = null; // para el cobro
+        let facturaActualId = null;
 
-        // --- LOGIN ---
         function login() {
             const u = document.getElementById('loginUser').value;
             const p = document.getElementById('loginPass').value;
@@ -300,9 +317,7 @@
                 document.getElementById('loginScreen').classList.add('hidden');
                 document.getElementById('appScreen').classList.remove('hidden');
                 cargarDatosIniciales();
-            } else {
-                document.getElementById('loginError').innerText = 'Usuario o contraseña incorrectos';
-            }
+            } else document.getElementById('loginError').innerText = 'Usuario o contraseña incorrectos';
         }
         function logout() { localStorage.removeItem('erpLoggedIn'); location.reload(); }
         if (localStorage.getItem('erpLoggedIn') === 'true') {
@@ -311,7 +326,6 @@
             cargarDatosIniciales();
         }
 
-        // --- NAVEGACIÓN ---
         let screenHistory = [];
         function showScreen(screenId) {
             document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
@@ -323,6 +337,8 @@
             if (screenId === 'leadsScreen') cargarLeads();
             if (screenId === 'facturarScreen') { cargarProductosFactura(); cargarCombos(); }
             if (screenId === 'inventarioScreen') renderInventario();
+            if (screenId === 'facturasScreen') { cargarGestoresFiltroFacturas(); cargarFacturas(); }
+            if (screenId === 'cobrosScreen') cargarCobrosPendientes();
         }
         function goBack() {
             screenHistory.pop();
@@ -336,287 +352,172 @@
             } else showScreen(prev);
         }
 
-        // --- CARGAR DATOS ---
         async function cargarDatosIniciales() {
             const { data: prod } = await db.from('productos').select('*').eq('activo', true);
             if (prod) { productosCache = prod; localStorage.setItem('productosCache', JSON.stringify(prod)); }
             else { const c = localStorage.getItem('productosCache'); if (c) productosCache = JSON.parse(c); }
-
-            const { data: cli } = await db.from('clientes').select('*').order('nombre');
-            if (cli) clientesCache = cli;
-
-            const { data: ges } = await db.from('gestores').select('*').order('nombre');
-            if (ges) gestoresCache = ges;
-
+            const { data: cli } = await db.from('clientes').select('*').order('nombre'); if (cli) clientesCache = cli;
+            const { data: ges } = await db.from('gestores').select('*').order('nombre'); if (ges) gestoresCache = ges;
             renderCarritoBar();
         }
 
         async function cargarCombos() {
-            // Clientes
-            const selCli = document.getElementById('facturaCliente');
-            selCli.innerHTML = '';
-            clientesCache.forEach(c => {
-                const opt = document.createElement('option');
-                opt.value = c.id;
-                opt.textContent = c.nombre;
-                selCli.appendChild(opt);
-            });
-            // Gestores
-            const selGes = document.getElementById('facturaGestor');
-            selGes.innerHTML = '<option value="">-- Sin gestor --</option>';
-            gestoresCache.forEach(g => {
-                const opt = document.createElement('option');
-                opt.value = g.codigo;
-                opt.textContent = `${g.nombre} (${g.codigo})`;
-                selGes.appendChild(opt);
-            });
-            // Tasa
-            const tasaInput = document.getElementById('facturaTasa');
-            if (!tasaInput.value) tasaInput.value = getTasaCambio();
+            const selCli = document.getElementById('facturaCliente'); selCli.innerHTML = '';
+            clientesCache.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nombre; selCli.appendChild(o); });
+            const selGes = document.getElementById('facturaGestor'); selGes.innerHTML = '<option value="">-- Sin gestor --</option>';
+            gestoresCache.forEach(g => { const o = document.createElement('option'); o.value = g.codigo; o.textContent = `${g.nombre} (${g.codigo})`; selGes.appendChild(o); });
+            const tasaInput = document.getElementById('facturaTasa'); if (!tasaInput.value) tasaInput.value = getTasaCambio();
             calcularTotalFactura();
         }
-
         function onClienteChange() {
             const sel = document.getElementById('facturaCliente');
             const nombre = sel.options[sel.selectedIndex]?.textContent || '';
             const selGes = document.getElementById('facturaGestor');
             if (nombre.toUpperCase().includes('CLIENTE TIENDA')) {
-                // Forzar gestor TIENDA
                 const optTienda = Array.from(selGes.options).find(o => o.value.toUpperCase() === 'TIENDA');
                 if (optTienda) selGes.value = optTienda.value;
             }
         }
 
-        // --- MODALES CLIENTE/GESTOR ---
-// --- GESTIÓN DE CLIENTES ---
-function abrirModalClientes() {
-    document.getElementById('buscarClienteModal').value = '';
-    document.getElementById('formCliente').classList.add('hidden');
-    renderListaClientesModal();
-    document.getElementById('modalClientes').classList.remove('hidden');
-}
+        function abrirModalClientes() {
+            document.getElementById('buscarClienteModal').value = '';
+            document.getElementById('formCliente').classList.add('hidden');
+            renderListaClientesModal();
+            document.getElementById('modalClientes').classList.remove('hidden');
+        }
+        function renderListaClientesModal() {
+            const q = (document.getElementById('buscarClienteModal').value || '').toLowerCase();
+            const cont = document.getElementById('listaClientesModal');
+            const filtrados = clientesCache.filter(c => (c.nombre || '').toLowerCase().includes(q) || (c.telefono || '').toLowerCase().includes(q));
+            cont.innerHTML = '';
+            if (filtrados.length === 0) { cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin clientes.</p>'; return; }
+            filtrados.forEach(c => {
+                const div = document.createElement('div'); div.className = 'list-item';
+                div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
+                div.innerHTML = `<span><b>${c.nombre}</b><br><small>📞 ${c.telefono || '—'} | 🏠 ${c.reparto || '—'}</small></span><span><button class="btn btn-warning" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="abrirFormCliente('${c.id}')">✏️</button> <button class="btn btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="borrarCliente('${c.id}')">🗑️</button></span>`;
+                cont.appendChild(div);
+            });
+        }
+        function abrirFormCliente(id) {
+            const form = document.getElementById('formCliente');
+            if (id) {
+                const c = clientesCache.find(x => x.id === id); if (!c) return;
+                document.getElementById('formClienteTitulo').innerText = 'Editar Cliente';
+                document.getElementById('formClienteId').value = c.id;
+                document.getElementById('formClienteNombre').value = c.nombre;
+                document.getElementById('formClienteTelefono').value = c.telefono || '';
+                document.getElementById('formClienteReparto').value = c.reparto || '';
+            } else {
+                document.getElementById('formClienteTitulo').innerText = 'Nuevo Cliente';
+                document.getElementById('formClienteId').value = '';
+                document.getElementById('formClienteNombre').value = '';
+                document.getElementById('formClienteTelefono').value = '';
+                document.getElementById('formClienteReparto').value = '';
+            }
+            form.classList.remove('hidden');
+        }
+        async function guardarFormCliente() {
+            const id = document.getElementById('formClienteId').value;
+            const nombre = document.getElementById('formClienteNombre').value.trim();
+            if (!nombre) { alert('Nombre requerido'); return; }
+            const obj = { nombre, telefono: document.getElementById('formClienteTelefono').value, reparto: document.getElementById('formClienteReparto').value };
+            const res = id ? await db.from('clientes').update(obj).eq('id', id) : await db.from('clientes').insert([obj]);
+            if (res.error) { alert('Error: ' + res.error.message); return; }
+            const { data } = await db.from('clientes').select('*').order('nombre'); clientesCache = data || [];
+            document.getElementById('formCliente').classList.add('hidden');
+            renderListaClientesModal(); await cargarCombos(); showToast('Cliente guardado');
+        }
+        async function borrarCliente(id) {
+            if (!confirm('¿Eliminar este cliente?')) return;
+            const { error } = await db.from('clientes').delete().eq('id', id);
+            if (error) { alert('Error: ' + error.message); return; }
+            const { data } = await db.from('clientes').select('*').order('nombre'); clientesCache = data || [];
+            renderListaClientesModal(); await cargarCombos(); showToast('Cliente eliminado');
+        }
 
-function renderListaClientesModal() {
-    const q = (document.getElementById('buscarClienteModal').value || '').toLowerCase();
-    const cont = document.getElementById('listaClientesModal');
-    const filtrados = clientesCache.filter(c =>
-        (c.nombre && c.nombre.toLowerCase().includes(q)) ||
-        (c.telefono && c.telefono.toLowerCase().includes(q))
-    );
-    cont.innerHTML = '';
-    if (filtrados.length === 0) {
-        cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin clientes.</p>';
-        return;
-    }
-    filtrados.forEach(c => {
-        const div = document.createElement('div');
-        div.className = 'list-item';
-        div.style.display = 'flex';
-        div.style.justifyContent = 'space-between';
-        div.style.alignItems = 'center';
-        div.innerHTML = `
-            <span><b>${c.nombre}</b><br><small>📞 ${c.telefono || '—'} | 🏠 ${c.reparto || '—'}</small></span>
-            <span>
-                <button class="btn btn-warning" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="abrirFormCliente('${c.id}')">✏️</button>
-                <button class="btn btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="borrarCliente('${c.id}')">🗑️</button>
-            </span>
-        `;
-        cont.appendChild(div);
-    });
-}
+        function abrirModalGestores() {
+            document.getElementById('buscarGestorModal').value = '';
+            document.getElementById('formGestor').classList.add('hidden');
+            renderListaGestoresModal();
+            document.getElementById('modalGestores').classList.remove('hidden');
+        }
+        function renderListaGestoresModal() {
+            const q = (document.getElementById('buscarGestorModal').value || '').toLowerCase();
+            const cont = document.getElementById('listaGestoresModal');
+            const filtrados = gestoresCache.filter(g => (g.nombre || '').toLowerCase().includes(q) || (g.codigo || '').toLowerCase().includes(q));
+            cont.innerHTML = '';
+            if (filtrados.length === 0) { cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin gestores.</p>'; return; }
+            filtrados.forEach(g => {
+                const div = document.createElement('div'); div.className = 'list-item';
+                div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
+                div.innerHTML = `<span><b>${g.nombre}</b><br><small>🔖 ${g.codigo} | 📞 ${g.telefono || '—'}</small></span><span><button class="btn btn-warning" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="abrirFormGestor('${g.id}')">✏️</button> <button class="btn btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="borrarGestor('${g.id}')">🗑️</button></span>`;
+                cont.appendChild(div);
+            });
+        }
+        function abrirFormGestor(id) {
+            const form = document.getElementById('formGestor');
+            if (id) {
+                const g = gestoresCache.find(x => x.id === id); if (!g) return;
+                document.getElementById('formGestorTitulo').innerText = 'Editar Gestor';
+                document.getElementById('formGestorId').value = g.id;
+                document.getElementById('formGestorNombre').value = g.nombre;
+                document.getElementById('formGestorCodigo').value = g.codigo;
+                document.getElementById('formGestorTelefono').value = g.telefono || '';
+            } else {
+                document.getElementById('formGestorTitulo').innerText = 'Nuevo Gestor';
+                document.getElementById('formGestorId').value = '';
+                document.getElementById('formGestorNombre').value = '';
+                document.getElementById('formGestorCodigo').value = '';
+                document.getElementById('formGestorTelefono').value = '';
+            }
+            form.classList.remove('hidden');
+        }
+        async function guardarFormGestor() {
+            const id = document.getElementById('formGestorId').value;
+            const nombre = document.getElementById('formGestorNombre').value.trim();
+            const codigo = document.getElementById('formGestorCodigo').value.trim().toUpperCase();
+            if (!nombre || !codigo) { alert('Nombre y código requeridos'); return; }
+            const obj = { nombre, codigo, telefono: document.getElementById('formGestorTelefono').value };
+            const res = id ? await db.from('gestores').update(obj).eq('id', id) : await db.from('gestores').insert([obj]);
+            if (res.error) { alert('Error: ' + res.error.message); return; }
+            const { data } = await db.from('gestores').select('*').order('nombre'); gestoresCache = data || [];
+            document.getElementById('formGestor').classList.add('hidden');
+            renderListaGestoresModal(); await cargarCombos(); showToast('Gestor guardado');
+        }
+        async function borrarGestor(id) {
+            if (!confirm('¿Eliminar este gestor?')) return;
+            const { error } = await db.from('gestores').delete().eq('id', id);
+            if (error) { alert('Error: ' + error.message); return; }
+            const { data } = await db.from('gestores').select('*').order('nombre'); gestoresCache = data || [];
+            renderListaGestoresModal(); await cargarCombos(); showToast('Gestor eliminado');
+        }
 
-function abrirFormCliente(id) {
-    const form = document.getElementById('formCliente');
-    if (id) {
-        const c = clientesCache.find(x => x.id === id);
-        if (!c) return;
-        document.getElementById('formClienteTitulo').innerText = 'Editar Cliente';
-        document.getElementById('formClienteId').value = c.id;
-        document.getElementById('formClienteNombre').value = c.nombre;
-        document.getElementById('formClienteTelefono').value = c.telefono || '';
-        document.getElementById('formClienteReparto').value = c.reparto || '';
-    } else {
-        document.getElementById('formClienteTitulo').innerText = 'Nuevo Cliente';
-        document.getElementById('formClienteId').value = '';
-        document.getElementById('formClienteNombre').value = '';
-        document.getElementById('formClienteTelefono').value = '';
-        document.getElementById('formClienteReparto').value = '';
-    }
-    form.classList.remove('hidden');
-}
-
-async function guardarFormCliente() {
-    const id = document.getElementById('formClienteId').value;
-    const nombre = document.getElementById('formClienteNombre').value.trim();
-    if (!nombre) { alert('Nombre requerido'); return; }
-    const obj = {
-        nombre,
-        telefono: document.getElementById('formClienteTelefono').value,
-        reparto: document.getElementById('formClienteReparto').value
-    };
-    let res;
-    if (id) {
-        res = await db.from('clientes').update(obj).eq('id', id);
-    } else {
-        res = await db.from('clientes').insert([obj]);
-    }
-    if (res.error) { alert('Error: ' + res.error.message); return; }
-    // Recargar cache
-    const { data } = await db.from('clientes').select('*').order('nombre');
-    clientesCache = data || [];
-    document.getElementById('formCliente').classList.add('hidden');
-    renderListaClientesModal();
-    await cargarCombos();
-    showToast('Cliente guardado');
-}
-
-async function borrarCliente(id) {
-    if (!confirm('¿Eliminar este cliente?')) return;
-    const { error } = await db.from('clientes').delete().eq('id', id);
-    if (error) { alert('Error: ' + error.message); return; }
-    const { data } = await db.from('clientes').select('*').order('nombre');
-    clientesCache = data || [];
-    renderListaClientesModal();
-    await cargarCombos();
-    showToast('Cliente eliminado');
-}
-
-// --- GESTIÓN DE GESTORES ---
-function abrirModalGestores() {
-    document.getElementById('buscarGestorModal').value = '';
-    document.getElementById('formGestor').classList.add('hidden');
-    renderListaGestoresModal();
-    document.getElementById('modalGestores').classList.remove('hidden');
-}
-
-function renderListaGestoresModal() {
-    const q = (document.getElementById('buscarGestorModal').value || '').toLowerCase();
-    const cont = document.getElementById('listaGestoresModal');
-    const filtrados = gestoresCache.filter(g =>
-        (g.nombre && g.nombre.toLowerCase().includes(q)) ||
-        (g.codigo && g.codigo.toLowerCase().includes(q))
-    );
-    cont.innerHTML = '';
-    if (filtrados.length === 0) {
-        cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin gestores.</p>';
-        return;
-    }
-    filtrados.forEach(g => {
-        const div = document.createElement('div');
-        div.className = 'list-item';
-        div.style.display = 'flex';
-        div.style.justifyContent = 'space-between';
-        div.style.alignItems = 'center';
-        div.innerHTML = `
-            <span><b>${g.nombre}</b><br><small>🔖 ${g.codigo} | 📞 ${g.telefono || '—'}</small></span>
-            <span>
-                <button class="btn btn-warning" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="abrirFormGestor('${g.id}')">✏️</button>
-                <button class="btn btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="borrarGestor('${g.id}')">🗑️</button>
-            </span>
-        `;
-        cont.appendChild(div);
-    });
-}
-
-function abrirFormGestor(id) {
-    const form = document.getElementById('formGestor');
-    if (id) {
-        const g = gestoresCache.find(x => x.id === id);
-        if (!g) return;
-        document.getElementById('formGestorTitulo').innerText = 'Editar Gestor';
-        document.getElementById('formGestorId').value = g.id;
-        document.getElementById('formGestorNombre').value = g.nombre;
-        document.getElementById('formGestorCodigo').value = g.codigo;
-        document.getElementById('formGestorTelefono').value = g.telefono || '';
-    } else {
-        document.getElementById('formGestorTitulo').innerText = 'Nuevo Gestor';
-        document.getElementById('formGestorId').value = '';
-        document.getElementById('formGestorNombre').value = '';
-        document.getElementById('formGestorCodigo').value = '';
-        document.getElementById('formGestorTelefono').value = '';
-    }
-    form.classList.remove('hidden');
-}
-
-async function guardarFormGestor() {
-    const id = document.getElementById('formGestorId').value;
-    const nombre = document.getElementById('formGestorNombre').value.trim();
-    const codigo = document.getElementById('formGestorCodigo').value.trim().toUpperCase();
-    if (!nombre || !codigo) { alert('Nombre y código requeridos'); return; }
-    const obj = {
-        nombre, codigo,
-        telefono: document.getElementById('formGestorTelefono').value
-    };
-    let res;
-    if (id) {
-        res = await db.from('gestores').update(obj).eq('id', id);
-    } else {
-        res = await db.from('gestores').insert([obj]);
-    }
-    if (res.error) { alert('Error: ' + res.error.message); return; }
-    const { data } = await db.from('gestores').select('*').order('nombre');
-    gestoresCache = data || [];
-    document.getElementById('formGestor').classList.add('hidden');
-    renderListaGestoresModal();
-    await cargarCombos();
-    showToast('Gestor guardado');
-}
-
-async function borrarGestor(id) {
-    if (!confirm('¿Eliminar este gestor?')) return;
-    const { error } = await db.from('gestores').delete().eq('id', id);
-    if (error) { alert('Error: ' + error.message); return; }
-    const { data } = await db.from('gestores').select('*').order('nombre');
-    gestoresCache = data || [];
-    renderListaGestoresModal();
-    await cargarCombos();
-    showToast('Gestor eliminado');
-}
-
-        // --- LEADS ---
         async function cargarLeads() {
-            const list = document.getElementById('leadsList');
-            list.innerHTML = 'Cargando...';
+            const list = document.getElementById('leadsList'); list.innerHTML = 'Cargando...';
             const { data, error } = await db.from('leads').select('*').order('creado_en', { ascending: false });
             if (error) { list.innerHTML = 'Error al cargar'; return; }
             if (!data || data.length === 0) { list.innerHTML = '<p>No hay leads.</p>'; return; }
             list.innerHTML = '';
             data.forEach(lead => {
-                const div = document.createElement('div');
-                div.className = 'list-item';
+                const div = document.createElement('div'); div.className = 'list-item';
                 const estado = lead.estado || 'nuevo';
-                div.innerHTML = `
-                    <strong>${lead.nombre_cliente}</strong>
-                    <small>📞 ${lead.telefono_cliente} | 🏠 ${lead.reparto}</small><br>
-                    <small>📦 ${lead.productos_interes || '—'}</small><br>
-                    <span class="tag tag-${estado}">${estado.toUpperCase()}</span>
-                    <button class="btn btn-warning" style="margin-top:8px; padding:8px; font-size:0.85em;" onclick="facturarDesdeLead('${lead.id}')">Facturar desde este lead</button>
-                `;
+                div.innerHTML = `<strong>${lead.nombre_cliente}</strong><small>📞 ${lead.telefono_cliente} | 🏠 ${lead.reparto}</small><br><small>📦 ${lead.productos_interes || '—'}</small><br><span class="tag tag-${estado}">${estado.toUpperCase()}</span><button class="btn btn-warning" style="margin-top:8px; padding:8px; font-size:0.85em;" onclick="facturarDesdeLead('${lead.id}')">Facturar desde este lead</button>`;
                 list.appendChild(div);
             });
         }
-
         async function facturarDesdeLead(leadId) {
-            const { data: lead } = await db.from('leads').select('*').eq('id', leadId).single();
-            if (!lead) return;
+            const { data: lead } = await db.from('leads').select('*').eq('id', leadId).single(); if (!lead) return;
             facturaDetalle = [];
             if (lead.productos_interes) {
-                const partes = lead.productos_interes.split(', ');
-                partes.forEach(p => {
-                    const match = p.match(/(.+?) \(\$([\d.]+)\)/);
-                    if (match) {
-                        const nombre = match[1].trim();
-                        const precio = parseFloat(match[2]);
+                lead.productos_interes.split(', ').forEach(p => {
+                    const m = p.match(/(.+?) \(\$([\d.]+)\)/);
+                    if (m) {
+                        const nombre = m[1].trim(), precio = parseFloat(m[2]);
                         const prod = productosCache.find(pr => pr.nombre === nombre);
-                        facturaDetalle.push({
-                            producto_id: prod ? prod.id : null,
-                            nombre, codigo: prod ? prod.codigo : 's/c',
-                            precio, cantidad: 1, talla: ''
-                        });
+                        facturaDetalle.push({ producto_id: prod ? prod.id : null, nombre, codigo: prod ? prod.codigo : 's/c', precio, cantidad: 1, talla: '' });
                     }
                 });
             }
-            // Buscar o crear cliente por nombre
             let clienteId = clientesCache.find(c => c.nombre.toLowerCase() === lead.nombre_cliente.toLowerCase())?.id;
             if (!clienteId) {
                 const { data: newCli } = await db.from('clientes').insert([{ nombre: lead.nombre_cliente, telefono: lead.telefono_cliente, reparto: lead.reparto }]).select();
@@ -627,117 +528,61 @@ async function borrarGestor(id) {
             document.getElementById('backBtn').classList.remove('hidden');
             document.getElementById('carritoBar').classList.add('hidden');
             document.getElementById('carritoPanel').classList.add('hidden');
-            screenHistory.push('leadsScreen');
-            screenHistory.push('facturarScreen');
-            renderFacturaDetalle();
-            cargarProductosFactura();
-            await cargarCombos();
+            screenHistory.push('leadsScreen'); screenHistory.push('facturarScreen');
+            renderFacturaDetalle(); cargarProductosFactura(); await cargarCombos();
             if (clienteId) document.getElementById('facturaCliente').value = clienteId;
             if (lead.gestor_codigo) document.getElementById('facturaGestor').value = lead.gestor_codigo;
         }
 
-        // --- FACTURACIÓN ---
         function cargarProductosFactura() {
-            const lista = document.getElementById('productosLista');
-            lista.innerHTML = '';
+            const lista = document.getElementById('productosLista'); lista.innerHTML = '';
             productosCache.forEach(p => {
-                const div = document.createElement('div');
-                div.className = 'list-item';
-                div.style.display = 'flex';
-                div.style.justifyContent = 'space-between';
-                div.style.alignItems = 'center';
-                div.innerHTML = `
-                    <span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span>
-                    <button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>
-                `;
+                const div = document.createElement('div'); div.className = 'list-item';
+                div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
+                div.innerHTML = `<span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span><button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>`;
                 lista.appendChild(div);
             });
         }
         function buscarProductos() {
             const q = document.getElementById('buscarProducto').value.toLowerCase();
-            const lista = document.getElementById('productosLista');
-            lista.innerHTML = '';
+            const lista = document.getElementById('productosLista'); lista.innerHTML = '';
             productosCache.filter(p => p.nombre.toLowerCase().includes(q) || (p.codigo && p.codigo.toLowerCase().includes(q))).forEach(p => {
-                const div = document.createElement('div');
-                div.className = 'list-item';
-                div.style.display = 'flex';
-                div.style.justifyContent = 'space-between';
-                div.style.alignItems = 'center';
-                div.innerHTML = `
-                    <span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span>
-                    <button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>
-                `;
+                const div = document.createElement('div'); div.className = 'list-item';
+                div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
+                div.innerHTML = `<span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span><button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>`;
                 lista.appendChild(div);
             });
         }
         function agregarAFactura(productoId) {
-            const prod = productosCache.find(p => p.id === productoId);
-            if (!prod) return;
+            const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
             const existing = facturaDetalle.find(f => f.producto_id === productoId);
             if (existing) existing.cantidad++;
             else facturaDetalle.push({ producto_id: prod.id, nombre: prod.nombre, codigo: prod.codigo, precio: prod.precio_usd, cantidad: 1, talla: '' });
             renderFacturaDetalle();
         }
         function renderFacturaDetalle() {
-            const cont = document.getElementById('facturaDetalle');
-            cont.innerHTML = '';
-            if (facturaDetalle.length === 0) {
-                cont.innerHTML = '<p style="color:#999; font-size:0.9em;">No hay productos en la factura.</p>';
-                calcularTotalFactura(); return;
-            }
+            const cont = document.getElementById('facturaDetalle'); cont.innerHTML = '';
+            if (facturaDetalle.length === 0) { cont.innerHTML = '<p style="color:#999; font-size:0.9em;">No hay productos en la factura.</p>'; calcularTotalFactura(); return; }
             facturaDetalle.forEach((item, idx) => {
-                const div = document.createElement('div');
-                div.className = 'producto-row';
-                div.innerHTML = `
-                    <div class="prod-nombre">${item.codigo || 's/c'} - ${item.nombre}</div>
-                    <div class="prod-controles">
-                        <div class="qty">
-                            <button onclick="cambiarCantidad(${idx}, -1)">-</button>
-                            <span>${item.cantidad}</span>
-                            <button onclick="cambiarCantidad(${idx}, 1)">+</button>
-                            <button class="del" onclick="quitarDeFactura(${idx})">×</button>
-                        </div>
-                        <span class="prod-precio">$${(item.precio * item.cantidad).toFixed(2)}</span>
-                    </div>
-                `;
+                const div = document.createElement('div'); div.className = 'producto-row';
+                div.innerHTML = `<div class="prod-nombre">${item.codigo || 's/c'} - ${item.nombre}</div><div class="prod-controles"><div class="qty"><button onclick="cambiarCantidad(${idx}, -1)">-</button><span>${item.cantidad}</span><button onclick="cambiarCantidad(${idx}, 1)">+</button><button class="del" onclick="quitarDeFactura(${idx})">×</button></div><span class="prod-precio">$${(item.precio * item.cantidad).toFixed(2)}</span></div>`;
                 cont.appendChild(div);
             });
             calcularTotalFactura();
         }
-        function cambiarCantidad(idx, delta) {
-            facturaDetalle[idx].cantidad += delta;
-            if (facturaDetalle[idx].cantidad < 1) facturaDetalle.splice(idx, 1);
-            renderFacturaDetalle();
-        }
+        function cambiarCantidad(idx, delta) { facturaDetalle[idx].cantidad += delta; if (facturaDetalle[idx].cantidad < 1) facturaDetalle.splice(idx, 1); renderFacturaDetalle(); }
         function quitarDeFactura(idx) { facturaDetalle.splice(idx, 1); renderFacturaDetalle(); }
-        function getTasaCambio() {
-            const input = document.getElementById('facturaTasa');
-            if (input && input.value) return parseFloat(input.value);
-            const t = localStorage.getItem('tasaCambio');
-            return t ? parseFloat(t) : 970;
-        }
-        function calcularTotalFactura() {
-            let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
-            const moneda = document.getElementById('facturaMoneda').value;
-            const tasa = getTasaCambio();
-            if (moneda === 'CUP') total *= tasa;
-            document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`;
-        }
+        function getTasaCambio() { const input = document.getElementById('facturaTasa'); if (input && input.value) return parseFloat(input.value); const t = localStorage.getItem('tasaCambio'); return t ? parseFloat(t) : 970; }
+        function calcularTotalFactura() { let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0); const moneda = document.getElementById('facturaMoneda').value; const tasa = getTasaCambio(); if (moneda === 'CUP') total *= tasa; document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`; }
 
         async function guardarFactura(cobrar) {
             if (facturaDetalle.length === 0) { alert('Agrega productos'); return; }
-
-            // Validar stock
             for (const item of facturaDetalle) {
                 if (item.producto_id) {
                     const prod = productosCache.find(p => p.id === item.producto_id);
-                    if (prod && (prod.stock_actual || 0) < item.cantidad) {
-                        alert(`⚠️ Stock insuficiente para ${prod.nombre}. Disponible: ${prod.stock_actual || 0}`);
-                        return;
-                    }
+                    if (prod && (prod.stock_actual || 0) < item.cantidad) { alert(`⚠️ Stock insuficiente para ${prod.nombre}. Disponible: ${prod.stock_actual || 0}`); return; }
                 }
             }
-
             const clienteId = document.getElementById('facturaCliente').value;
             const clienteNombre = document.getElementById('facturaCliente').options[document.getElementById('facturaCliente').selectedIndex]?.textContent || 'CLIENTE TIENDA';
             const gestor = document.getElementById('facturaGestor').value || null;
@@ -746,44 +591,24 @@ async function borrarGestor(id) {
             let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
             const totalFactura = moneda === 'CUP' ? total * tasa : total;
             const comision = (gestor && gestor.toUpperCase() !== 'TIENDA') ? total * 0.05 : 0;
-
             const { count } = await db.from('facturas').select('*', { count: 'exact', head: true });
             const numero = `FAC-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
-
-            const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{
-                numero, tipo: 'normal', cliente_id: clienteId || null, cliente_nombre: clienteNombre,
-                gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0],
-                subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa,
-                comision_gestor: comision, estado: 'emitida'
-            }]).select();
-
+            const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{ numero, tipo: 'normal', cliente_id: clienteId || null, cliente_nombre: clienteNombre, gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0], subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa, comision_gestor: comision, estado: 'emitida' }]).select();
             if (facturaError) { alert('Error: ' + facturaError.message); return; }
             const facturaId = facturaData[0].id;
-
-            const detalle = facturaDetalle.map(i => ({
-                factura_id: facturaId, producto_id: i.producto_id,
-                cantidad: i.cantidad, precio_unitario: i.precio, subtotal: i.precio * i.cantidad, talla: i.talla
-            }));
+            const detalle = facturaDetalle.map(i => ({ factura_id: facturaId, producto_id: i.producto_id, cantidad: i.cantidad, precio_unitario: i.precio, subtotal: i.precio * i.cantidad, talla: i.talla }));
             await db.from('factura_detalle').insert(detalle);
-
             for (const item of facturaDetalle) {
                 if (item.producto_id) {
                     const prod = productosCache.find(p => p.id === item.producto_id);
                     if (prod) {
                         await db.from('productos').update({ stock_actual: (prod.stock_actual || 0) - item.cantidad }).eq('id', prod.id);
-                        await db.from('movimientos_inventario').insert([{
-                            producto_id: prod.id, tipo: 'salida_venta', cantidad: -item.cantidad,
-                            motivo: `Venta ${numero}`, referencia_id: facturaId
-                        }]);
+                        await db.from('movimientos_inventario').insert([{ producto_id: prod.id, tipo: 'salida_venta', cantidad: -item.cantidad, motivo: `Venta ${numero}`, referencia_id: facturaId }]);
                     }
                 }
             }
-
             showToast('Factura guardada: ' + numero);
-            facturaDetalle = [];
-            renderFacturaDetalle();
-            await cargarDatosIniciales();
-
+            facturaDetalle = []; renderFacturaDetalle(); await cargarDatosIniciales();
             if (cobrar) {
                 facturaActualId = facturaId;
                 document.getElementById('cobroFacturaInfo').innerText = `${numero} — ${clienteNombre} — Total: ${moneda} ${totalFactura.toFixed(2)}`;
@@ -802,77 +627,44 @@ async function borrarGestor(id) {
             const notas = document.getElementById('cobroNotas').value;
             if (!monto || monto <= 0) { alert('Monto inválido'); return; }
             const tasa = getTasaCambio();
-
-            const { error } = await db.from('cobros').insert([{
-                factura_id: facturaActualId, monto, moneda, tasa_cambio: tasa,
-                metodo, fecha: new Date().toISOString().split('T')[0], notas
-            }]);
+            const { error } = await db.from('cobros').insert([{ factura_id: facturaActualId, monto, moneda, tasa_cambio: tasa, metodo, fecha: new Date().toISOString().split('T')[0], notas }]);
             if (error) { alert('Error: ' + error.message); return; }
-
-            // Verificar si ya está pagada totalmente
             const { data: fact } = await db.from('facturas').select('total, moneda, tasa_cambio').eq('id', facturaActualId).single();
-            const { data: cobs } = await db.from('cobros').select('monto, moneda').eq('factura_id', facturaActualId);
-            let pagadoUSD = 0;
-            cobs.forEach(c => { pagadoUSD += c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto; });
+            const { data: cobs } = await db.from('cobros').select('monto, moneda, tasa_cambio').eq('factura_id', facturaActualId);
+            let pagadoUSD = 0; (cobs || []).forEach(c => { pagadoUSD += c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto; });
             const totalUSD = fact.moneda === 'CUP' ? fact.total / (fact.tasa_cambio || 970) : fact.total;
             const estado = pagadoUSD >= totalUSD - 0.01 ? 'pagada' : 'parcial';
             await db.from('facturas').update({ estado }).eq('id', facturaActualId);
-
             document.getElementById('modalCobro').classList.add('hidden');
             showToast('Cobro registrado. Factura ' + estado);
+            if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
         }
 
-        // --- INVENTARIO ---
         function renderInventario() {
             const q = (document.getElementById('buscarInv').value || '').toLowerCase();
             const lista = document.getElementById('inventarioLista');
-            const filtrados = productosCache.filter(p =>
-                (p.nombre && p.nombre.toLowerCase().includes(q)) ||
-                (p.codigo && p.codigo.toLowerCase().includes(q)) ||
-                (p.descripcion && p.descripcion.toLowerCase().includes(q))
-            );
+            const filtrados = productosCache.filter(p => (p.nombre && p.nombre.toLowerCase().includes(q)) || (p.codigo && p.codigo.toLowerCase().includes(q)) || (p.descripcion && p.descripcion.toLowerCase().includes(q)));
             const totalProductos = filtrados.length;
             const totalUnidades = filtrados.reduce((s, p) => s + (p.stock_actual || 0), 0);
             const totalCosto = filtrados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
-            document.getElementById('totalesInv').innerHTML = `
-                <div><span class="num">${totalProductos}</span><span class="lbl">Productos</span></div>
-                <div><span class="num">${totalUnidades}</span><span class="lbl">Unidades</span></div>
-                <div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>
-            `;
+            document.getElementById('totalesInv').innerHTML = `<div><span class="num">${totalProductos}</span><span class="lbl">Productos</span></div><div><span class="num">${totalUnidades}</span><span class="lbl">Unidades</span></div><div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>`;
             lista.innerHTML = '';
-            if (filtrados.length === 0) {
-                lista.innerHTML = '<p style="text-align:center;color:#999;">No hay productos que coincidan.</p>';
-                renderCarritoBar(); return;
-            }
+            if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay productos que coincidan.</p>'; renderCarritoBar(); return; }
             filtrados.forEach(p => {
-                const div = document.createElement('div');
-                div.className = 'inv-item';
+                const div = document.createElement('div'); div.className = 'inv-item';
                 div.onclick = (e) => { if (e.target.tagName !== 'BUTTON') abrirFichaProducto(p.id); };
-                div.innerHTML = `
-                    <img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'">
-                    <div class="inv-info">
-                        <h4>${p.nombre}</h4>
-                        <small>🔖 ${p.codigo || 's/c'} | 🏷️ ${p.tipo_propiedad || 'propio'}</small>
-                        <small>💰 $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0}</small>
-                    </div>
-                    <div class="inv-actions">
-                        <button class="inv-add" onclick="event.stopPropagation(); agregarAlCarrito('${p.id}')">+ Carrito</button>
-                        <button class="inv-info-btn" onclick="event.stopPropagation(); abrirFichaProducto('${p.id}')">ℹ️ Ficha</button>
-                    </div>
-                `;
+                div.innerHTML = `<img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'"><div class="inv-info"><h4>${p.nombre}</h4><small>🔖 ${p.codigo || 's/c'} | 🏷️ ${p.tipo_propiedad || 'propio'}</small><small>💰 $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0}</small></div><div class="inv-actions"><button class="inv-add" onclick="event.stopPropagation(); agregarAlCarrito('${p.id}')">+ Carrito</button><button class="inv-info-btn" onclick="event.stopPropagation(); abrirFichaProducto('${p.id}')">ℹ️ Ficha</button></div>`;
                 lista.appendChild(div);
             });
             renderCarritoBar();
         }
         function agregarAlCarrito(productoId) {
-            const prod = productosCache.find(p => p.id === productoId);
-            if (!prod) return;
+            const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
             if ((prod.stock_actual || 0) <= 0) { showToast('⚠️ Sin stock'); return; }
             const existente = carritoFacturacion.find(c => c.producto_id === productoId);
             if (existente) existente.cantidad++;
             else carritoFacturacion.push({ producto_id: prod.id, nombre: prod.nombre, codigo: prod.codigo, precio: prod.precio_usd, cantidad: 1, imagen: prod.imagen_url });
-            guardarCarrito();
-            showToast('Añadido: ' + prod.nombre);
+            guardarCarrito(); showToast('Añadido: ' + prod.nombre);
         }
         function guardarCarrito() {
             localStorage.setItem('carritoFacturacion', JSON.stringify(carritoFacturacion));
@@ -889,99 +681,167 @@ async function borrarGestor(id) {
             if (count > 0 && enInventario) bar.classList.remove('hidden');
             else { bar.classList.add('hidden'); document.getElementById('carritoPanel').classList.add('hidden'); }
         }
-        function toggleCarritoPanel() {
-            const panel = document.getElementById('carritoPanel');
-            panel.classList.toggle('hidden');
-            if (!panel.classList.contains('hidden')) renderCarritoPanel();
-        }
+        function toggleCarritoPanel() { const panel = document.getElementById('carritoPanel'); panel.classList.toggle('hidden'); if (!panel.classList.contains('hidden')) renderCarritoPanel(); }
         function renderCarritoPanel() {
-            const cont = document.getElementById('carritoPanelItems');
-            cont.innerHTML = '';
+            const cont = document.getElementById('carritoPanelItems'); cont.innerHTML = '';
             if (carritoFacturacion.length === 0) { cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Carrito vacío.</p>'; return; }
             carritoFacturacion.forEach((item, idx) => {
-                const div = document.createElement('div');
-                div.className = 'carrito-item';
-                div.innerHTML = `
-                    <div class="car-nombre">${item.codigo || 's/c'} - ${item.nombre}</div>
-                    <div class="qty">
-                        <button onclick="cambiarCantidadCarrito(${idx}, -1)">-</button>
-                        <span>${item.cantidad}</span>
-                        <button onclick="cambiarCantidadCarrito(${idx}, 1)">+</button>
-                        <button class="del" onclick="quitarDelCarrito(${idx})">×</button>
-                    </div>
-                    <span class="prod-precio">$${(item.precio * item.cantidad).toFixed(2)}</span>
-                `;
+                const div = document.createElement('div'); div.className = 'carrito-item';
+                div.innerHTML = `<div class="car-nombre">${item.codigo || 's/c'} - ${item.nombre}</div><div class="qty"><button onclick="cambiarCantidadCarrito(${idx}, -1)">-</button><span>${item.cantidad}</span><button onclick="cambiarCantidadCarrito(${idx}, 1)">+</button><button class="del" onclick="quitarDelCarrito(${idx})">×</button></div><span class="prod-precio">$${(item.precio * item.cantidad).toFixed(2)}</span>`;
                 cont.appendChild(div);
             });
         }
-        function cambiarCantidadCarrito(idx, delta) {
-            carritoFacturacion[idx].cantidad += delta;
-            if (carritoFacturacion[idx].cantidad < 1) carritoFacturacion.splice(idx, 1);
-            guardarCarrito();
-        }
+        function cambiarCantidadCarrito(idx, delta) { carritoFacturacion[idx].cantidad += delta; if (carritoFacturacion[idx].cantidad < 1) carritoFacturacion.splice(idx, 1); guardarCarrito(); }
         function quitarDelCarrito(idx) { carritoFacturacion.splice(idx, 1); guardarCarrito(); }
         async function facturarCarrito() {
             if (carritoFacturacion.length === 0) { showToast('Carrito vacío'); return; }
             facturaDetalle = carritoFacturacion.map(c => ({ producto_id: c.producto_id, nombre: c.nombre, codigo: c.codigo, precio: c.precio, cantidad: c.cantidad, talla: '' }));
-            carritoFacturacion = [];
-            guardarCarrito();
+            carritoFacturacion = []; guardarCarrito();
             document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
             document.getElementById('facturarScreen').classList.remove('hidden');
             document.getElementById('backBtn').classList.remove('hidden');
             document.getElementById('carritoBar').classList.add('hidden');
             document.getElementById('carritoPanel').classList.add('hidden');
-            screenHistory.push('inventarioScreen');
-            screenHistory.push('facturarScreen');
-            renderFacturaDetalle();
-            cargarProductosFactura();
-            await cargarCombos();
+            screenHistory.push('inventarioScreen'); screenHistory.push('facturarScreen');
+            renderFacturaDetalle(); cargarProductosFactura(); await cargarCombos();
         }
 
-        // --- FICHA PRODUCTO ---
         async function abrirFichaProducto(productoId) {
-            const prod = productosCache.find(p => p.id === productoId);
-            if (!prod) return;
+            const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
             const cont = document.getElementById('fichaProducto');
-            cont.innerHTML = `
-                <div style="display:flex; gap:12px; align-items:flex-start;">
-                    <img src="${prod.imagen_url}" style="width:90px; height:115px; object-fit:cover; border-radius:8px;" onerror="this.src='https://via.placeholder.com/90x115?text=Sin+Imagen'">
-                    <div>
-                        <h3 style="margin:0 0 5px 0;">${prod.nombre}</h3>
-                        <p style="margin:2px 0; font-size:0.9em;">🔖 Código: <b>${prod.codigo || '—'}</b></p>
-                        <p style="margin:2px 0; font-size:0.9em;">💰 Precio: <b>$${prod.precio_usd}</b> | Costo: <b>$${prod.costo_usd || 0}</b></p>
-                        <p style="margin:2px 0; font-size:0.9em;">📦 Stock actual: <b>${prod.stock_actual || 0}</b> | 🏷️ ${prod.tipo_propiedad || 'propio'}</p>
-                    </div>
-                </div>
-                <h4 style="margin-top:15px;">📊 Histórico de movimientos</h4>
-                <div id="kardexCont">Cargando...</div>
-            `;
+            cont.innerHTML = `<div style="display:flex; gap:12px; align-items:flex-start;"><img src="${prod.imagen_url}" style="width:90px; height:115px; object-fit:cover; border-radius:8px;" onerror="this.src='https://via.placeholder.com/90x115?text=Sin+Imagen'"><div><h3 style="margin:0 0 5px 0;">${prod.nombre}</h3><p style="margin:2px 0; font-size:0.9em;">🔖 Código: <b>${prod.codigo || '—'}</b></p><p style="margin:2px 0; font-size:0.9em;">💰 Precio: <b>$${prod.precio_usd}</b> | Costo: <b>$${prod.costo_usd || 0}</b></p><p style="margin:2px 0; font-size:0.9em;">📦 Stock actual: <b>${prod.stock_actual || 0}</b> | 🏷️ ${prod.tipo_propiedad || 'propio'}</p></div></div><h4 style="margin-top:15px;">📊 Histórico de movimientos</h4><div id="kardexCont">Cargando...</div>`;
             document.getElementById('modalProducto').classList.remove('hidden');
             const { data: movs } = await db.from('movimientos_inventario').select('*').eq('producto_id', productoId).order('creado_en', { ascending: false }).limit(50);
             const kc = document.getElementById('kardexCont');
             if (!movs || movs.length === 0) { kc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin movimientos.</p>'; return; }
             let html = `<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead><tbody>`;
-            movs.forEach(m => {
-                const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES');
-                const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida';
-                html += `<tr><td>${fecha}</td><td>${m.tipo || '—'}</td><td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td><td style="font-size:0.8em;">${m.motivo || '—'}</td></tr>`;
-            });
-            html += '</tbody></table>';
-            kc.innerHTML = html;
+            movs.forEach(m => { const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES'); const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida'; html += `<tr><td>${fecha}</td><td>${m.tipo || '—'}</td><td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td><td style="font-size:0.8em;">${m.motivo || '—'}</td></tr>`; });
+            html += '</tbody></table>'; kc.innerHTML = html;
         }
         function cerrarModalProducto() { document.getElementById('modalProducto').classList.add('hidden'); }
 
-        // --- UTILIDADES ---
-        function showToast(msg) {
-            const t = document.getElementById('toast');
-            t.innerText = msg;
-            t.classList.add('show');
-            setTimeout(() => t.classList.remove('show'), 2500);
+        // ===== FACTURAS HISTÓRICO =====
+        async function cargarGestoresFiltroFacturas() {
+            const sel = document.getElementById('filtroFacturaGestor');
+            sel.innerHTML = '<option value="todos">Todos</option>';
+            gestoresCache.forEach(g => { const o = document.createElement('option'); o.value = g.codigo; o.textContent = `${g.nombre} (${g.codigo})`; sel.appendChild(o); });
         }
+        async function cargarFacturas() {
+            const q = (document.getElementById('filtroFacturaTexto').value || '').toLowerCase().trim();
+            const desde = document.getElementById('filtroFacturaDesde').value;
+            const hasta = document.getElementById('filtroFacturaHasta').value;
+            const gestor = document.getElementById('filtroFacturaGestor').value;
+            const estado = document.getElementById('filtroFacturaEstado').value;
+            const lista = document.getElementById('facturasLista'); lista.innerHTML = 'Cargando...';
+            let query = db.from('facturas').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+            if (desde) query = query.gte('fecha', desde);
+            if (hasta) query = query.lte('fecha', hasta);
+            if (gestor !== 'todos') query = query.eq('gestor_codigo', gestor);
+            if (estado !== 'todos') query = query.eq('estado', estado);
+            const { data: facturas, error } = await query;
+            if (error) { lista.innerHTML = 'Error al cargar facturas: ' + error.message; return; }
+            facturasCache = facturas || [];
+            let filtradas = facturasCache;
+            if (q) {
+                const idsFacturas = filtradas.map(f => f.id);
+                let facturasConProducto = new Set();
+                if (idsFacturas.length > 0) {
+                    const { data: detalles } = await db.from('factura_detalle').select('factura_id, producto_id').in('factura_id', idsFacturas);
+                    const prodIds = (detalles || []).map(d => d.producto_id).filter(Boolean);
+                    const { data: prods } = await db.from('productos').select('id, nombre, codigo').in('id', prodIds);
+                    const prodMap = {}; (prods || []).forEach(p => prodMap[p.id] = p);
+                    (detalles || []).forEach(d => { const p = prodMap[d.producto_id]; if (p && ((p.nombre || '').toLowerCase().includes(q) || (p.codigo || '').toLowerCase().includes(q))) facturasConProducto.add(d.factura_id); });
+                }
+                filtradas = filtradas.filter(f => (f.numero || '').toLowerCase().includes(q) || (f.cliente_nombre || '').toLowerCase().includes(q) || facturasConProducto.has(f.id));
+            }
+            const totalFacturas = filtradas.length;
+            const totalUSD = filtradas.reduce((s, f) => { const monto = parseFloat(f.total || 0); return s + (f.moneda === 'CUP' ? monto / (f.tasa_cambio || 970) : monto); }, 0);
+            document.getElementById('totalesFacturas').innerHTML = `<div><span class="num">${totalFacturas}</span><span class="lbl">Facturas</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
+            lista.innerHTML = '';
+            if (filtradas.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay facturas que coincidan.</p>'; return; }
+            filtradas.forEach(f => {
+                const div = document.createElement('div'); div.className = 'list-item';
+                const estadoCls = f.estado === 'pagada' ? 'tag-cerrado' : (f.estado === 'anulada' ? 'tag-perdido' : (f.estado === 'parcial' ? 'tag-contactado' : 'tag-nuevo'));
+                div.innerHTML = `<strong>${f.numero} — ${f.cliente_nombre || 'CLIENTE TIENDA'}</strong><small>📅 ${f.fecha} | 🎯 ${f.gestor_codigo || '—'}</small><br><small>💵 ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)} | Comisión: $${parseFloat(f.comision_gestor || 0).toFixed(2)}</small><br><span class="tag ${estadoCls}">${(f.estado || 'emitida').toUpperCase()}</span><button class="btn btn-primary" style="margin-top:8px; padding:8px; font-size:0.85em;" onclick="abrirDetalleFactura('${f.id}')">Ver detalle</button>`;
+                lista.appendChild(div);
+            });
+        }
+        function limpiarFiltrosFacturas() {
+            document.getElementById('filtroFacturaTexto').value = '';
+            document.getElementById('filtroFacturaDesde').value = '';
+            document.getElementById('filtroFacturaHasta').value = '';
+            document.getElementById('filtroFacturaGestor').value = 'todos';
+            document.getElementById('filtroFacturaEstado').value = 'todos';
+            cargarFacturas();
+        }
+        async function abrirDetalleFactura(facturaId) {
+            const f = facturasCache.find(x => x.id === facturaId); if (!f) return;
+            const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+            let detalleHTML = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>';
+            for (const d of (detalle || [])) {
+                let prodInfo = '';
+                if (d.producto_id) { const { data: p } = await db.from('productos').select('nombre, codigo').eq('id', d.producto_id).single(); if (p) prodInfo = `${p.codigo || 's/c'} - ${p.nombre}`; }
+                detalleHTML += `<tr><td>${prodInfo || 'Producto eliminado'}</td><td>${d.cantidad}</td><td>$${parseFloat(d.precio_unitario || 0).toFixed(2)}</td><td>$${parseFloat(d.subtotal || 0).toFixed(2)}</td></tr>`;
+            }
+            detalleHTML += '</tbody></table>';
+            const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
+            let cobrosHTML = '';
+            if (cobros && cobros.length > 0) { cobrosHTML = '<h4>Cobros registrados</h4><ul>'; cobros.forEach(c => { cobrosHTML += `<li>${c.fecha} — ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</li>`; }); cobrosHTML += '</ul>'; }
+            const cont = document.getElementById('detalleFacturaCont');
+            cont.innerHTML = `<h3 style="margin-top:0;">${f.numero}</h3><p><b>Cliente:</b> ${f.cliente_nombre || 'CLIENTE TIENDA'}</p><p><b>Fecha:</b> ${f.fecha} | <b>Gestor:</b> ${f.gestor_codigo || '—'}</p><p><b>Estado:</b> ${(f.estado || 'emitida').toUpperCase()}</p><p><b>Moneda:</b> ${f.moneda} | <b>Tasa:</b> ${f.tasa_cambio || 1}</p><h4>Detalle</h4>${detalleHTML}<p><b>Subtotal:</b> $${parseFloat(f.subtotal || 0).toFixed(2)}</p><p><b>Total:</b> ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)}</p><p><b>Comisión gestor (5%):</b> $${parseFloat(f.comision_gestor || 0).toFixed(2)}</p>${cobrosHTML}`;
+            const acc = document.getElementById('facturaAcciones'); acc.innerHTML = '';
+            if (f.estado !== 'anulada') {
+                const btnCobrar = document.createElement('button'); btnCobrar.className = 'btn btn-success'; btnCobrar.innerText = '💰 Registrar cobro'; btnCobrar.onclick = () => abrirCobroDesdeFactura(facturaId, f); acc.appendChild(btnCobrar);
+                const btnAnular = document.createElement('button'); btnAnular.className = 'btn btn-danger'; btnAnular.innerText = '🗑️ Anular factura'; btnAnular.onclick = () => anularFactura(facturaId, f); acc.appendChild(btnAnular);
+            }
+            document.getElementById('modalFactura').classList.remove('hidden');
+        }
+        function cerrarModalFactura() { document.getElementById('modalFactura').classList.add('hidden'); }
+        async function anularFactura(facturaId, f) {
+            if (!confirm(`¿Anular la factura ${f.numero}? Esto devolverá el stock.`)) return;
+            const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+            for (const d of (detalle || [])) {
+                if (d.producto_id) {
+                    const { data: prod } = await db.from('productos').select('stock_actual').eq('id', d.producto_id).single();
+                    const stockActual = (prod?.stock_actual || 0);
+                    await db.from('productos').update({ stock_actual: stockActual + d.cantidad }).eq('id', d.producto_id);
+                    await db.from('movimientos_inventario').insert([{ producto_id: d.producto_id, tipo: 'devolucion_venta', cantidad: d.cantidad, motivo: `Anulación ${f.numero}`, referencia_id: facturaId }]);
+                }
+            }
+            await db.from('facturas').update({ estado: 'anulada' }).eq('id', facturaId);
+            showToast('Factura anulada y stock devuelto'); cerrarModalFactura(); await cargarFacturas(); await cargarDatosIniciales();
+        }
+        async function abrirCobroDesdeFactura(facturaId, f) {
+            facturaActualId = facturaId;
+            document.getElementById('cobroFacturaInfo').innerText = `${f.numero} — ${f.cliente_nombre || 'CLIENTE TIENDA'} — Total: ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)}`;
+            document.getElementById('cobroMonto').value = parseFloat(f.total || 0).toFixed(2);
+            document.getElementById('cobroMoneda').value = f.moneda || 'USD';
+            document.getElementById('cobroMetodo').value = 'efectivo';
+            document.getElementById('cobroNotas').value = '';
+            cerrarModalFactura();
+            document.getElementById('modalCobro').classList.remove('hidden');
+        }
+
+        async function cargarCobrosPendientes() {
+            const cont = document.getElementById('cobrosScreen');
+            cont.innerHTML = '<h3>💰 Cobros (CxC)</h3><p>Cargando...</p>';
+            const { data: facturas } = await db.from('facturas').select('*').in('estado', ['emitida', 'parcial']).order('fecha', { ascending: false });
+            if (!facturas || facturas.length === 0) { cont.innerHTML = '<h3>💰 Cobros (CxC)</h3><p style="color:#27ae60;">🎉 No hay facturas pendientes de cobro.</p>'; return; }
+            let html = '<h3>💰 Cobros (CxC)</h3>';
+            for (const f of facturas) {
+                const { data: cobs } = await db.from('cobros').select('monto, moneda, tasa_cambio').eq('factura_id', f.id);
+                let pagadoUSD = 0; (cobs || []).forEach(c => { pagadoUSD += c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto; });
+                const totalUSD = f.moneda === 'CUP' ? f.total / (f.tasa_cambio || 970) : f.total;
+                const saldo = totalUSD - pagadoUSD;
+                if (saldo <= 0.01) continue;
+                html += `<div class="list-item"><strong>${f.numero} — ${f.cliente_nombre || 'CLIENTE TIENDA'}</strong><small>📅 ${f.fecha} | Total: $${totalUSD.toFixed(2)} USD</small><br><small>💵 Pagado: $${pagadoUSD.toFixed(2)} USD | <b style="color:#e74c3c;">Saldo: $${saldo.toFixed(2)} USD</b></small><button class="btn btn-success" style="margin-top:8px; padding:8px; font-size:0.85em;" onclick='abrirCobroDesdeFactura("${f.id}", ${JSON.stringify(f).replace(/'/g, "&#39;")})'>💰 Cobrar</button></div>`;
+            }
+            cont.innerHTML = html;
+        }
+
+        function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-        async function cargarTasaCambio() {
-            const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
-            if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup);
-        }
+        async function cargarTasaCambio() { const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1); if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup); }
         cargarTasaCambio();
     </script>
 </body>
