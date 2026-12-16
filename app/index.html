@@ -142,13 +142,13 @@
                     </div>
                 </div>
 
-                <label>Cliente:</label>
-                <select id="facturaCliente" onchange="onClienteChange()"></select>
-                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalCliente()">➕ Nuevo cliente</button>
+               <label>Cliente:</label>
+               <select id="facturaCliente" onchange="onClienteChange()"></select>
+               <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalClientes()">👥 Gestionar clientes</button>
 
-                <label>Gestor:</label>
-                <select id="facturaGestor"></select>
-                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestor()">➕ Nuevo gestor</button>
+               <label>Gestor:</label>
+               <select id="facturaGestor"></select>
+               <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestores()">🎯 Gestionar gestores</button>
 
                 <button class="btn btn-success" onclick="guardarFactura(false)">Guardar Factura</button>
                 <button class="btn btn-primary" onclick="guardarFactura(true)">Guardar y Cobrar</button>
@@ -197,35 +197,56 @@
         </div>
     </div>
 
-    <!-- Modal nuevo cliente -->
-    <div id="modalCliente" class="modal hidden">
-        <div class="modal-content">
-            <h3>Nuevo Cliente</h3>
-            <label>Nombre:</label>
-            <input type="text" id="nuevoClienteNombre">
-            <label>Teléfono:</label>
-            <input type="text" id="nuevoClienteTelefono">
-            <label>Reparto:</label>
-            <input type="text" id="nuevoClienteReparto">
-            <button class="btn btn-success" onclick="guardarNuevoCliente()">Guardar</button>
-            <button class="btn btn-secondary" onclick="document.getElementById('modalCliente').classList.add('hidden')">Cancelar</button>
-        </div>
-    </div>
+<!-- Modal gestión de clientes -->
+<div id="modalClientes" class="modal hidden">
+    <div class="modal-content">
+        <h3>👥 Gestión de Clientes</h3>
+        <input type="text" id="buscarClienteModal" oninput="renderListaClientesModal()" placeholder="🔍 Buscar por nombre o teléfono...">
+        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormCliente(null)">➕ Nuevo cliente</button>
+        <div id="listaClientesModal" style="max-height: 300px; overflow-y: auto; margin-top:10px;"></div>
 
-    <!-- Modal nuevo gestor -->
-    <div id="modalGestor" class="modal hidden">
-        <div class="modal-content">
-            <h3>Nuevo Gestor</h3>
+        <!-- Formulario inline -->
+        <div id="formCliente" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
+            <h4 id="formClienteTitulo">Nuevo Cliente</h4>
+            <input type="hidden" id="formClienteId">
             <label>Nombre:</label>
-            <input type="text" id="nuevoGestorNombre">
-            <label>Código (mayúsculas, sin espacios):</label>
-            <input type="text" id="nuevoGestorCodigo">
+            <input type="text" id="formClienteNombre">
             <label>Teléfono:</label>
-            <input type="text" id="nuevoGestorTelefono">
-            <button class="btn btn-success" onclick="guardarNuevoGestor()">Guardar</button>
-            <button class="btn btn-secondary" onclick="document.getElementById('modalGestor').classList.add('hidden')">Cancelar</button>
+            <input type="text" id="formClienteTelefono">
+            <label>Reparto:</label>
+            <input type="text" id="formClienteReparto">
+            <button class="btn btn-success" onclick="guardarFormCliente()">Guardar</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('formCliente').classList.add('hidden')">Cancelar</button>
         </div>
+
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalClientes').classList.add('hidden')">Cerrar</button>
     </div>
+</div>
+
+<!-- Modal gestión de gestores -->
+<div id="modalGestores" class="modal hidden">
+    <div class="modal-content">
+        <h3>🎯 Gestión de Gestores</h3>
+        <input type="text" id="buscarGestorModal" oninput="renderListaGestoresModal()" placeholder="🔍 Buscar por nombre o código...">
+        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormGestor(null)">➕ Nuevo gestor</button>
+        <div id="listaGestoresModal" style="max-height: 300px; overflow-y: auto; margin-top:10px;"></div>
+
+        <div id="formGestor" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
+            <h4 id="formGestorTitulo">Nuevo Gestor</h4>
+            <input type="hidden" id="formGestorId">
+            <label>Nombre:</label>
+            <input type="text" id="formGestorNombre">
+            <label>Código (mayúsculas, sin espacios):</label>
+            <input type="text" id="formGestorCodigo">
+            <label>Teléfono:</label>
+            <input type="text" id="formGestorTelefono">
+            <button class="btn btn-success" onclick="guardarFormGestor()">Guardar</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('formGestor').classList.add('hidden')">Cancelar</button>
+        </div>
+
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalGestores').classList.add('hidden')">Cerrar</button>
+    </div>
+</div>
 
     <!-- Modal cobro -->
     <div id="modalCobro" class="modal hidden">
@@ -367,49 +388,190 @@
         }
 
         // --- MODALES CLIENTE/GESTOR ---
-        function abrirModalCliente() {
-            document.getElementById('nuevoClienteNombre').value = '';
-            document.getElementById('nuevoClienteTelefono').value = '';
-            document.getElementById('nuevoClienteReparto').value = '';
-            document.getElementById('modalCliente').classList.remove('hidden');
-        }
-        async function guardarNuevoCliente() {
-            const nombre = document.getElementById('nuevoClienteNombre').value.trim();
-            if (!nombre) { alert('Nombre requerido'); return; }
-            const { data, error } = await db.from('clientes').insert([{
-                nombre,
-                telefono: document.getElementById('nuevoClienteTelefono').value,
-                reparto: document.getElementById('nuevoClienteReparto').value
-            }]).select();
-            if (error) { alert('Error: ' + error.message); return; }
-            clientesCache.push(data[0]);
-            document.getElementById('modalCliente').classList.add('hidden');
-            await cargarCombos();
-            document.getElementById('facturaCliente').value = data[0].id;
-            showToast('Cliente creado');
-        }
+// --- GESTIÓN DE CLIENTES ---
+function abrirModalClientes() {
+    document.getElementById('buscarClienteModal').value = '';
+    document.getElementById('formCliente').classList.add('hidden');
+    renderListaClientesModal();
+    document.getElementById('modalClientes').classList.remove('hidden');
+}
 
-        function abrirModalGestor() {
-            document.getElementById('nuevoGestorNombre').value = '';
-            document.getElementById('nuevoGestorCodigo').value = '';
-            document.getElementById('nuevoGestorTelefono').value = '';
-            document.getElementById('modalGestor').classList.remove('hidden');
-        }
-        async function guardarNuevoGestor() {
-            const nombre = document.getElementById('nuevoGestorNombre').value.trim();
-            const codigo = document.getElementById('nuevoGestorCodigo').value.trim().toUpperCase();
-            if (!nombre || !codigo) { alert('Nombre y código requeridos'); return; }
-            const { data, error } = await db.from('gestores').insert([{
-                nombre, codigo,
-                telefono: document.getElementById('nuevoGestorTelefono').value
-            }]).select();
-            if (error) { alert('Error: ' + error.message); return; }
-            gestoresCache.push(data[0]);
-            document.getElementById('modalGestor').classList.add('hidden');
-            await cargarCombos();
-            document.getElementById('facturaGestor').value = codigo;
-            showToast('Gestor creado');
-        }
+function renderListaClientesModal() {
+    const q = (document.getElementById('buscarClienteModal').value || '').toLowerCase();
+    const cont = document.getElementById('listaClientesModal');
+    const filtrados = clientesCache.filter(c =>
+        (c.nombre && c.nombre.toLowerCase().includes(q)) ||
+        (c.telefono && c.telefono.toLowerCase().includes(q))
+    );
+    cont.innerHTML = '';
+    if (filtrados.length === 0) {
+        cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin clientes.</p>';
+        return;
+    }
+    filtrados.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.style.display = 'flex';
+        div.style.justifyContent = 'space-between';
+        div.style.alignItems = 'center';
+        div.innerHTML = `
+            <span><b>${c.nombre}</b><br><small>📞 ${c.telefono || '—'} | 🏠 ${c.reparto || '—'}</small></span>
+            <span>
+                <button class="btn btn-warning" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="abrirFormCliente('${c.id}')">✏️</button>
+                <button class="btn btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="borrarCliente('${c.id}')">🗑️</button>
+            </span>
+        `;
+        cont.appendChild(div);
+    });
+}
+
+function abrirFormCliente(id) {
+    const form = document.getElementById('formCliente');
+    if (id) {
+        const c = clientesCache.find(x => x.id === id);
+        if (!c) return;
+        document.getElementById('formClienteTitulo').innerText = 'Editar Cliente';
+        document.getElementById('formClienteId').value = c.id;
+        document.getElementById('formClienteNombre').value = c.nombre;
+        document.getElementById('formClienteTelefono').value = c.telefono || '';
+        document.getElementById('formClienteReparto').value = c.reparto || '';
+    } else {
+        document.getElementById('formClienteTitulo').innerText = 'Nuevo Cliente';
+        document.getElementById('formClienteId').value = '';
+        document.getElementById('formClienteNombre').value = '';
+        document.getElementById('formClienteTelefono').value = '';
+        document.getElementById('formClienteReparto').value = '';
+    }
+    form.classList.remove('hidden');
+}
+
+async function guardarFormCliente() {
+    const id = document.getElementById('formClienteId').value;
+    const nombre = document.getElementById('formClienteNombre').value.trim();
+    if (!nombre) { alert('Nombre requerido'); return; }
+    const obj = {
+        nombre,
+        telefono: document.getElementById('formClienteTelefono').value,
+        reparto: document.getElementById('formClienteReparto').value
+    };
+    let res;
+    if (id) {
+        res = await db.from('clientes').update(obj).eq('id', id);
+    } else {
+        res = await db.from('clientes').insert([obj]);
+    }
+    if (res.error) { alert('Error: ' + res.error.message); return; }
+    // Recargar cache
+    const { data } = await db.from('clientes').select('*').order('nombre');
+    clientesCache = data || [];
+    document.getElementById('formCliente').classList.add('hidden');
+    renderListaClientesModal();
+    await cargarCombos();
+    showToast('Cliente guardado');
+}
+
+async function borrarCliente(id) {
+    if (!confirm('¿Eliminar este cliente?')) return;
+    const { error } = await db.from('clientes').delete().eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    const { data } = await db.from('clientes').select('*').order('nombre');
+    clientesCache = data || [];
+    renderListaClientesModal();
+    await cargarCombos();
+    showToast('Cliente eliminado');
+}
+
+// --- GESTIÓN DE GESTORES ---
+function abrirModalGestores() {
+    document.getElementById('buscarGestorModal').value = '';
+    document.getElementById('formGestor').classList.add('hidden');
+    renderListaGestoresModal();
+    document.getElementById('modalGestores').classList.remove('hidden');
+}
+
+function renderListaGestoresModal() {
+    const q = (document.getElementById('buscarGestorModal').value || '').toLowerCase();
+    const cont = document.getElementById('listaGestoresModal');
+    const filtrados = gestoresCache.filter(g =>
+        (g.nombre && g.nombre.toLowerCase().includes(q)) ||
+        (g.codigo && g.codigo.toLowerCase().includes(q))
+    );
+    cont.innerHTML = '';
+    if (filtrados.length === 0) {
+        cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin gestores.</p>';
+        return;
+    }
+    filtrados.forEach(g => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.style.display = 'flex';
+        div.style.justifyContent = 'space-between';
+        div.style.alignItems = 'center';
+        div.innerHTML = `
+            <span><b>${g.nombre}</b><br><small>🔖 ${g.codigo} | 📞 ${g.telefono || '—'}</small></span>
+            <span>
+                <button class="btn btn-warning" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="abrirFormGestor('${g.id}')">✏️</button>
+                <button class="btn btn-danger" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="borrarGestor('${g.id}')">🗑️</button>
+            </span>
+        `;
+        cont.appendChild(div);
+    });
+}
+
+function abrirFormGestor(id) {
+    const form = document.getElementById('formGestor');
+    if (id) {
+        const g = gestoresCache.find(x => x.id === id);
+        if (!g) return;
+        document.getElementById('formGestorTitulo').innerText = 'Editar Gestor';
+        document.getElementById('formGestorId').value = g.id;
+        document.getElementById('formGestorNombre').value = g.nombre;
+        document.getElementById('formGestorCodigo').value = g.codigo;
+        document.getElementById('formGestorTelefono').value = g.telefono || '';
+    } else {
+        document.getElementById('formGestorTitulo').innerText = 'Nuevo Gestor';
+        document.getElementById('formGestorId').value = '';
+        document.getElementById('formGestorNombre').value = '';
+        document.getElementById('formGestorCodigo').value = '';
+        document.getElementById('formGestorTelefono').value = '';
+    }
+    form.classList.remove('hidden');
+}
+
+async function guardarFormGestor() {
+    const id = document.getElementById('formGestorId').value;
+    const nombre = document.getElementById('formGestorNombre').value.trim();
+    const codigo = document.getElementById('formGestorCodigo').value.trim().toUpperCase();
+    if (!nombre || !codigo) { alert('Nombre y código requeridos'); return; }
+    const obj = {
+        nombre, codigo,
+        telefono: document.getElementById('formGestorTelefono').value
+    };
+    let res;
+    if (id) {
+        res = await db.from('gestores').update(obj).eq('id', id);
+    } else {
+        res = await db.from('gestores').insert([obj]);
+    }
+    if (res.error) { alert('Error: ' + res.error.message); return; }
+    const { data } = await db.from('gestores').select('*').order('nombre');
+    gestoresCache = data || [];
+    document.getElementById('formGestor').classList.add('hidden');
+    renderListaGestoresModal();
+    await cargarCombos();
+    showToast('Gestor guardado');
+}
+
+async function borrarGestor(id) {
+    if (!confirm('¿Eliminar este gestor?')) return;
+    const { error } = await db.from('gestores').delete().eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    const { data } = await db.from('gestores').select('*').order('nombre');
+    gestoresCache = data || [];
+    renderListaGestoresModal();
+    await cargarCombos();
+    showToast('Gestor eliminado');
+}
 
         // --- LEADS ---
         async function cargarLeads() {
