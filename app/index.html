@@ -61,6 +61,11 @@
         .kardex-table th { background: #f8f9fa; }
         .badge-entrada { color: #27ae60; font-weight: bold; }
         .badge-salida { color: #e74c3c; font-weight: bold; }
+        .carrito-panel { position: fixed; bottom: 60px; left: 0; right: 0; background: white; padding: 10px 15px; box-shadow: 0 -2px 10px rgba(0,0,0,0.15); z-index: 250; max-height: 50vh; overflow-y: auto; }
+        .carrito-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+        .carrito-item .qty { display: flex; align-items: center; gap: 6px; }
+        .carrito-item .qty button { width: 28px; height: 28px; border-radius: 50%; border: none; background: #ddd; font-weight: bold; cursor: pointer; }
+        .carrito-item .qty .del { background: #e74c3c; color: white; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -154,10 +159,15 @@
     </div>
 
     <!-- Barra del carrito de facturación (siempre visible en inventario) -->
-    <div id="carritoBar" class="carrito-bar hidden">
-        <span>🛒 <b id="carritoCount">0</b> productos | <b id="carritoTotal">$0.00</b></span>
-        <button onclick="facturarCarrito()">Facturar</button>
-    </div>
+<div id="carritoBar" class="carrito-bar hidden">
+    <span onclick="toggleCarritoPanel()" style="cursor:pointer;">🛒 <b id="carritoCount">0</b> productos | <b id="carritoTotal">$0.00</b> <small>(toca para ver)</small></span>
+    <button onclick="facturarCarrito()">Facturar</button>
+</div>
+
+<div id="carritoPanel" class="carrito-panel hidden">
+    <h4 style="margin:0 0 10px 0;">🛒 Carrito de facturación</h4>
+    <div id="carritoPanelItems"></div>
+</div>
 
     <!-- Modal ficha de producto + kardex -->
     <div id="modalProducto" class="modal hidden">
@@ -280,13 +290,14 @@
                         const nombre = match[1].trim();
                         const precio = parseFloat(match[2]);
                         const prod = productosCache.find(pr => pr.nombre === nombre);
-                        facturaDetalle.push({
-                            producto_id: prod ? prod.id : null,
-                            nombre: nombre,
-                            precio: precio,
-                            cantidad: 1,
-                            talla: ''
-                        });
+                      facturaDetalle.push({
+                             producto_id: prod ? prod.id : null,
+                             nombre: nombre,
+                             codigo: prod ? prod.codigo : 's/c',
+                             precio: precio,
+                             cantidad: 1,
+                             talla: ''
+                       });
                     }
                 });
             }
@@ -338,44 +349,50 @@
             });
         }
 
-        function agregarAFactura(productoId) {
-            const prod = productosCache.find(p => p.id === productoId);
-            if (!prod) return;
-            const existing = facturaDetalle.find(f => f.producto_id === productoId);
-            if (existing) {
-                existing.cantidad++;
-            } else {
-                facturaDetalle.push({
-                    producto_id: prod.id,
-                    nombre: prod.nombre,
-                    precio: prod.precio_usd,
-                    cantidad: 1,
-                    talla: ''
-                });
-            }
-            renderFacturaDetalle();
-        }
+function agregarAFactura(productoId) {
+    const prod = productosCache.find(p => p.id === productoId);
+    if (!prod) return;
+    const existing = facturaDetalle.find(f => f.producto_id === productoId);
+    if (existing) {
+        existing.cantidad++;
+    } else {
+        facturaDetalle.push({
+            producto_id: prod.id,
+            nombre: prod.nombre,
+            codigo: prod.codigo,
+            precio: prod.precio_usd,
+            cantidad: 1,
+            talla: ''
+        });
+    }
+    renderFacturaDetalle();
+}
 
-        function renderFacturaDetalle() {
-            const cont = document.getElementById('facturaDetalle');
-            cont.innerHTML = '';
-            facturaDetalle.forEach((item, idx) => {
-                const div = document.createElement('div');
-                div.className = 'producto-row';
-                div.innerHTML = `
-                    <span>${item.nombre}</span>
-                    <div class="qty">
-                        <button onclick="cambiarCantidad(${idx}, -1)">-</button>
-                        <span>${item.cantidad}</span>
-                        <button onclick="cambiarCantidad(${idx}, 1)">+</button>
-                        <span>$${(item.precio * item.cantidad).toFixed(2)}</span>
-                        <button onclick="quitarDeFactura(${idx})" style="background:#e74c3c; color:white;">×</button>
-                    </div>
-                `;
-                cont.appendChild(div);
-            });
-            calcularTotalFactura();
-        }
+function renderFacturaDetalle() {
+    const cont = document.getElementById('facturaDetalle');
+    cont.innerHTML = '';
+    if (facturaDetalle.length === 0) {
+        cont.innerHTML = '<p style="color:#999; font-size:0.9em;">No hay productos en la factura.</p>';
+        calcularTotalFactura();
+        return;
+    }
+    facturaDetalle.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'producto-row';
+        div.innerHTML = `
+            <span><b>${item.codigo || 's/c'}</b> - ${item.nombre}</span>
+            <div class="qty">
+                <button onclick="cambiarCantidad(${idx}, -1)">-</button>
+                <span>${item.cantidad}</span>
+                <button onclick="cambiarCantidad(${idx}, 1)">+</button>
+                <span>$${(item.precio * item.cantidad).toFixed(2)}</span>
+                <button onclick="quitarDeFactura(${idx})" style="background:#e74c3c; color:white;">×</button>
+            </div>
+        `;
+        cont.appendChild(div);
+    });
+    calcularTotalFactura();
+}
 
         function cambiarCantidad(idx, delta) {
             facturaDetalle[idx].cantidad += delta;
@@ -518,35 +535,88 @@
             renderCarritoBar();
         }
 
-        function renderCarritoBar() {
-            const bar = document.getElementById('carritoBar');
-            const count = carritoFacturacion.reduce((s, c) => s + c.cantidad, 0);
-            const total = carritoFacturacion.reduce((s, c) => s + c.precio * c.cantidad, 0);
-            document.getElementById('carritoCount').innerText = count;
-            document.getElementById('carritoTotal').innerText = `$${total.toFixed(2)}`;
-            if (count > 0) bar.classList.remove('hidden');
-            else bar.classList.add('hidden');
-        }
+function renderCarritoBar() {
+    const bar = document.getElementById('carritoBar');
+    const count = carritoFacturacion.reduce((s, c) => s + c.cantidad, 0);
+    const total = carritoFacturacion.reduce((s, c) => s + c.precio * c.cantidad, 0);
+    document.getElementById('carritoCount').innerText = count;
+    document.getElementById('carritoTotal').innerText = `$${total.toFixed(2)}`;
+    if (count > 0) bar.classList.remove('hidden');
+    else {
+        bar.classList.add('hidden');
+        document.getElementById('carritoPanel').classList.add('hidden');
+    }
+    // Si el panel está abierto, refrescarlo
+    if (!document.getElementById('carritoPanel').classList.contains('hidden')) {
+        renderCarritoPanel();
+    }
+}
+        function toggleCarritoPanel() {
+    const panel = document.getElementById('carritoPanel');
+    panel.classList.toggle('hidden');
+    if (!panel.classList.contains('hidden')) {
+        renderCarritoPanel();
+    }
+}
 
-        async function facturarCarrito() {
-            if (carritoFacturacion.length === 0) { showToast('Carrito vacío'); return; }
-            facturaDetalle = carritoFacturacion.map(c => ({
-                producto_id: c.producto_id,
-                nombre: c.nombre,
-                precio: c.precio,
-                cantidad: c.cantidad,
-                talla: ''
-            }));
-            carritoFacturacion = [];
-            guardarCarrito();
-            document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
-            document.getElementById('facturarScreen').classList.remove('hidden');
-            document.getElementById('backBtn').classList.remove('hidden');
-            screenHistory.push('inventarioScreen');
-            screenHistory.push('facturarScreen');
-            renderFacturaDetalle();
-            cargarProductosFactura();
-        }
+function renderCarritoPanel() {
+    const cont = document.getElementById('carritoPanelItems');
+    cont.innerHTML = '';
+    if (carritoFacturacion.length === 0) {
+        cont.innerHTML = '<p style="color:#999; font-size:0.9em;">Carrito vacío.</p>';
+        return;
+    }
+    carritoFacturacion.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'carrito-item';
+        div.innerHTML = `
+            <span><b>${item.codigo || 's/c'}</b> - ${item.nombre}</span>
+            <div class="qty">
+                <button onclick="cambiarCantidadCarrito(${idx}, -1)">-</button>
+                <span>${item.cantidad}</span>
+                <button onclick="cambiarCantidadCarrito(${idx}, 1)">+</button>
+                <button class="del" onclick="quitarDelCarrito(${idx})">×</button>
+            </div>
+        `;
+        cont.appendChild(div);
+    });
+}
+
+function cambiarCantidadCarrito(idx, delta) {
+    carritoFacturacion[idx].cantidad += delta;
+    if (carritoFacturacion[idx].cantidad < 1) {
+        carritoFacturacion.splice(idx, 1);
+    }
+    guardarCarrito();
+    renderCarritoPanel();
+}
+
+function quitarDelCarrito(idx) {
+    carritoFacturacion.splice(idx, 1);
+    guardarCarrito();
+    renderCarritoPanel();
+}
+
+async function facturarCarrito() {
+    if (carritoFacturacion.length === 0) { showToast('Carrito vacío'); return; }
+    facturaDetalle = carritoFacturacion.map(c => ({
+        producto_id: c.producto_id,
+        nombre: c.nombre,
+        codigo: c.codigo,
+        precio: c.precio,
+        cantidad: c.cantidad,
+        talla: ''
+    }));
+    carritoFacturacion = [];
+    guardarCarrito();
+    document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+    document.getElementById('facturarScreen').classList.remove('hidden');
+    document.getElementById('backBtn').classList.remove('hidden');
+    screenHistory.push('inventarioScreen');
+    screenHistory.push('facturarScreen');
+    renderFacturaDetalle();
+    cargarProductosFactura();
+}
 
         // --- FICHA DE PRODUCTO + KARDEX ---
         async function abrirFichaProducto(productoId) {
