@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Liet ERP</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#d35400">
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; background: #f4f6f9; color: #333; }
+        .header { background: #d35400; color: white; padding: 15px; text-align: center; font-size: 1.2em; font-weight: bold; position: sticky; top: 0; z-index: 100; }
+        .container { padding: 15px; max-width: 600px; margin: 0 auto; padding-bottom: 80px; }
+        .card { background: white; border-radius: 10px; padding: 15px; margin-bottom: 15px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+        .btn { display: block; width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 1em; font-weight: bold; cursor: pointer; margin-bottom: 10px; }
+        .btn-primary { background: #2980b9; color: white; }
+        .btn-success { background: #27ae60; color: white; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-warning { background: #f39c12; color: white; }
+        .btn-secondary { background: #95a5a6; color: white; }
+        .btn:active { opacity: 0.8; }
+        input, select, textarea { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 1em; }
+        .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .menu-item { background: white; border-radius: 10px; padding: 20px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.08); cursor: pointer; font-weight: bold; font-size: 0.95em; }
+        .menu-item .icon { font-size: 2em; display: block; margin-bottom: 8px; }
+        .back-btn { background: none; border: none; color: white; font-size: 1.2em; position: absolute; left: 15px; top: 12px; cursor: pointer; }
+        .header-title { display: inline-block; }
+        .list-item { background: white; padding: 12px; border-radius: 8px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .list-item strong { display: block; margin-bottom: 3px; }
+        .list-item small { color: #777; }
+        .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75em; font-weight: bold; color: white; margin-right: 5px; }
+        .tag-nuevo { background: #2980b9; }
+        .tag-contactado { background: #f39c12; }
+        .tag-cerrado { background: #27ae60; }
+        .tag-perdido { background: #e74c3c; }
+        .total-row { display: flex; justify-content: space-between; font-size: 1.1em; font-weight: bold; margin: 10px 0; }
+        .producto-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+        .producto-row .qty { display: flex; align-items: center; gap: 5px; }
+        .producto-row .qty button { width: 30px; height: 30px; border-radius: 50%; border: none; background: #ddd; font-weight: bold; cursor: pointer; }
+        .hidden { display: none !important; }
+        .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 20px; z-index: 1000; font-size: 0.9em; opacity: 0; transition: opacity 0.3s; }
+        .toast.show { opacity: 1; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+    <div id="loginScreen" class="container" style="margin-top: 80px;">
+        <div class="card" style="text-align:center;">
+            <h2 style="color:#d35400;">🔐 Liet ERP</h2>
+            <input type="text" id="loginUser" placeholder="Usuario">
+            <input type="password" id="loginPass" placeholder="Contraseña">
+            <button class="btn btn-primary" onclick="login()">Entrar</button>
+            <div id="loginError" style="color:red; font-size:0.9em;"></div>
+        </div>
+    </div>
+
+    <div id="appScreen" class="hidden">
+        <div class="header">
+            <button class="back-btn hidden" id="backBtn" onclick="goBack()">←</button>
+            <span class="header-title" id="headerTitle">Liet ERP</span>
+        </div>
+        <div class="container">
+
+            <!-- MENÚ PRINCIPAL -->
+            <div id="menuScreen">
+                <div class="menu-grid">
+                    <div class="menu-item" onclick="showScreen('leadsScreen')"><span class="icon">📋</span>Leads</div>
+                    <div class="menu-item" onclick="showScreen('facturarScreen')"><span class="icon">🧾</span>Facturar</div>
+                    <div class="menu-item" onclick="showScreen('inventarioScreen')"><span class="icon">📦</span>Inventario</div>
+                    <div class="menu-item" onclick="showScreen('cobrosScreen')"><span class="icon">💰</span>Cobros</div>
+                    <div class="menu-item" onclick="showScreen('comprasScreen')"><span class="icon">🚚</span>Compras</div>
+                    <div class="menu-item" onclick="showScreen('reportesScreen')"><span class="icon">📊</span>Reportes</div>
+                </div>
+                <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
+            </div>
+
+            <!-- LEADS -->
+            <div id="leadsScreen" class="hidden">
+                <h3>Leads</h3>
+                <div id="leadsList"></div>
+            </div>
+
+            <!-- FACTURAR -->
+            <div id="facturarScreen" class="hidden">
+                <h3>Nueva Factura</h3>
+                <label>Buscar producto:</label>
+                <input type="text" id="buscarProducto" oninput="buscarProductos()" placeholder="Nombre o código...">
+                <div id="productosLista" style="max-height: 200px; overflow-y: auto;"></div>
+                <hr>
+                <h4>Detalle de la factura</h4>
+                <div id="facturaDetalle"></div>
+                <div class="total-row"><span>Total:</span><span id="facturaTotal">$0.00</span></div>
+                <label>Moneda:</label>
+                <select id="facturaMoneda" onchange="calcularTotalFactura()">
+                    <option value="USD">USD</option>
+                    <option value="CUP">CUP</option>
+                </select>
+                <label>Cliente (nombre):</label>
+                <input type="text" id="facturaCliente" placeholder="CLIENTE TIENDA o nombre">
+                <label>Gestor (código):</label>
+                <input type="text" id="facturaGestor" placeholder="Opcional">
+                <button class="btn btn-success" onclick="guardarFactura()">Guardar Factura</button>
+            </div>
+
+            <!-- INVENTARIO -->
+            <div id="inventarioScreen" class="hidden">
+                <h3>Inventario</h3>
+                <div id="inventarioLista"></div>
+            </div>
+
+            <!-- COBROS -->
+            <div id="cobrosScreen" class="hidden">
+                <h3>Cobros</h3>
+                <p>Módulo en construcción...</p>
+            </div>
+
+            <!-- COMPRAS -->
+            <div id="comprasScreen" class="hidden">
+                <h3>Compras</h3>
+                <p>Módulo en construcción...</p>
+            </div>
+
+            <!-- REPORTES -->
+            <div id="reportesScreen" class="hidden">
+                <h3>Reportes</h3>
+                <p>Módulo en construcción...</p>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const SUPABASE_URL = 'https://vyzphbrdjiajeepuaobw.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_T2fM5B5cQgUzLlcArCiHvg_keHScstB';
+        const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        const USUARIO = 'Liet';
+        const PASSWORD = 'Leidys/1976';
+
+        let productosCache = [];
+        let facturaDetalle = [];
+
+        // --- LOGIN ---
+        function login() {
+            const u = document.getElementById('loginUser').value;
+            const p = document.getElementById('loginPass').value;
+            if (u === USUARIO && p === PASSWORD) {
+                localStorage.setItem('erpLoggedIn', 'true');
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('appScreen').classList.remove('hidden');
+                cargarDatosIniciales();
+            } else {
+                document.getElementById('loginError').innerText = 'Usuario o contraseña incorrectos';
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('erpLoggedIn');
+            location.reload();
+        }
+
+        if (localStorage.getItem('erpLoggedIn') === 'true') {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('appScreen').classList.remove('hidden');
+            cargarDatosIniciales();
+        }
+
+        // --- NAVEGACIÓN ---
+        let screenHistory = [];
+        function showScreen(screenId) {
+            document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById(screenId).classList.remove('hidden');
+            screenHistory.push(screenId);
+            document.getElementById('backBtn').classList.remove('hidden');
+            if (screenId === 'leadsScreen') cargarLeads();
+            if (screenId === 'facturarScreen') cargarProductosFactura();
+            if (screenId === 'inventarioScreen') cargarInventario();
+        }
+
+        function goBack() {
+            screenHistory.pop();
+            const prev = screenHistory.pop() || 'menuScreen';
+            if (prev === 'menuScreen') {
+                document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+                document.getElementById('menuScreen').classList.remove('hidden');
+                document.getElementById('backBtn').classList.add('hidden');
+            } else {
+                showScreen(prev);
+            }
+        }
+
+        // --- CARGAR DATOS INICIALES ---
+        async function cargarDatosIniciales() {
+            const { data, error } = await db.from('productos').select('*').eq('activo', true);
+            if (!error && data) {
+                productosCache = data;
+                localStorage.setItem('productosCache', JSON.stringify(data));
+            } else {
+                const cached = localStorage.getItem('productosCache');
+                if (cached) productosCache = JSON.parse(cached);
+            }
+        }
+
+        // --- LEADS ---
+        async function cargarLeads() {
+            const list = document.getElementById('leadsList');
+            list.innerHTML = 'Cargando...';
+            const { data, error } = await db.from('leads').select('*').order('creado_en', { ascending: false });
+            if (error) { list.innerHTML = 'Error al cargar'; return; }
+            if (!data || data.length === 0) { list.innerHTML = '<p>No hay leads.</p>'; return; }
+            list.innerHTML = '';
+            data.forEach(lead => {
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                const estado = lead.estado || 'nuevo';
+                div.innerHTML = `
+                    <strong>${lead.nombre_cliente}</strong>
+                    <small>📞 ${lead.telefono_cliente} | 🏠 ${lead.reparto}</small><br>
+                    <small>📦 ${lead.productos_interes || '—'}</small><br>
+                    <span class="tag tag-${estado}">${estado.toUpperCase()}</span>
+                    <button class="btn btn-warning" style="margin-top:8px; padding:8px; font-size:0.85em;" onclick="facturarDesdeLead('${lead.id}')">Facturar desde este lead</button>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        async function facturarDesdeLead(leadId) {
+            const { data: lead } = await db.from('leads').select('*').eq('id', leadId).single();
+            if (!lead) return;
+            // Jalar productos del lead (texto) al detalle de factura
+            facturaDetalle = [];
+            if (lead.productos_interes) {
+                const partes = lead.productos_interes.split(', ');
+                partes.forEach(p => {
+                    const match = p.match(/(.+?) \(\$([\d.]+)\)/);
+                    if (match) {
+                        const nombre = match[1].trim();
+                        const precio = parseFloat(match[2]);
+                        const prod = productosCache.find(pr => pr.nombre === nombre);
+                        facturaDetalle.push({
+                            producto_id: prod ? prod.id : null,
+                            nombre: nombre,
+                            precio: precio,
+                            cantidad: 1,
+                            talla: ''
+                        });
+                    }
+                });
+            }
+            document.getElementById('facturaCliente').value = lead.nombre_cliente;
+            document.getElementById('facturaGestor').value = lead.gestor_codigo || '';
+            document.querySelectorAll('#appScreen .container > div').forEach(d => d.classList.add('hidden'));
+            document.getElementById('facturarScreen').classList.remove('hidden');
+            document.getElementById('backBtn').classList.remove('hidden');
+            screenHistory.push('leadsScreen');
+            screenHistory.push('facturarScreen');
+            renderFacturaDetalle();
+            cargarProductosFactura();
+        }
+
+        // --- FACTURACIÓN ---
+        function cargarProductosFactura() {
+            const lista = document.getElementById('productosLista');
+            lista.innerHTML = '';
+            productosCache.forEach(p => {
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                div.style.display = 'flex';
+                div.style.justifyContent = 'space-between';
+                div.style.alignItems = 'center';
+                div.innerHTML = `
+                    <span>${p.nombre} (${p.codigo || 's/c'}) - $${p.precio_usd}</span>
+                    <button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>
+                `;
+                lista.appendChild(div);
+            });
+        }
+
+        function buscarProductos() {
+            const q = document.getElementById('buscarProducto').value.toLowerCase();
+            const lista = document.getElementById('productosLista');
+            lista.innerHTML = '';
+            productosCache.filter(p => p.nombre.toLowerCase().includes(q) || (p.codigo && p.codigo.toLowerCase().includes(q))).forEach(p => {
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                div.style.display = 'flex';
+                div.style.justifyContent = 'space-between';
+                div.style.alignItems = 'center';
+                div.innerHTML = `
+                    <span>${p.nombre} (${p.codigo || 's/c'}) - $${p.precio_usd}</span>
+                    <button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>
+                `;
+                lista.appendChild(div);
+            });
+        }
+
+        function agregarAFactura(productoId) {
+            const prod = productosCache.find(p => p.id === productoId);
+            if (!prod) return;
+            const existing = facturaDetalle.find(f => f.producto_id === productoId);
+            if (existing) {
+                existing.cantidad++;
+            } else {
+                facturaDetalle.push({
+                    producto_id: prod.id,
+                    nombre: prod.nombre,
+                    precio: prod.precio_usd,
+                    cantidad: 1,
+                    talla: ''
+                });
+            }
+            renderFacturaDetalle();
+        }
+
+        function renderFacturaDetalle() {
+            const cont = document.getElementById('facturaDetalle');
+            cont.innerHTML = '';
+            facturaDetalle.forEach((item, idx) => {
+                const div = document.createElement('div');
+                div.className = 'producto-row';
+                div.innerHTML = `
+                    <span>${item.nombre}</span>
+                    <div class="qty">
+                        <button onclick="cambiarCantidad(${idx}, -1)">-</button>
+                        <span>${item.cantidad}</span>
+                        <button onclick="cambiarCantidad(${idx}, 1)">+</button>
+                        <span>$${(item.precio * item.cantidad).toFixed(2)}</span>
+                        <button onclick="quitarDeFactura(${idx})" style="background:#e74c3c; color:white;">×</button>
+                    </div>
+                `;
+                cont.appendChild(div);
+            });
+            calcularTotalFactura();
+        }
+
+        function cambiarCantidad(idx, delta) {
+            facturaDetalle[idx].cantidad += delta;
+            if (facturaDetalle[idx].cantidad < 1) facturaDetalle[idx].cantidad = 1;
+            renderFacturaDetalle();
+        }
+
+        function quitarDeFactura(idx) {
+            facturaDetalle.splice(idx, 1);
+            renderFacturaDetalle();
+        }
+
+        function calcularTotalFactura() {
+            let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
+            const moneda = document.getElementById('facturaMoneda').value;
+            if (moneda === 'CUP') total *= 970; // Tasa ejemplo
+            document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`;
+        }
+
+        async function guardarFactura() {
+            if (facturaDetalle.length === 0) { alert('Agrega productos'); return; }
+            const cliente = document.getElementById('facturaCliente').value || 'CLIENTE TIENDA';
+            const gestor = document.getElementById('facturaGestor').value || null;
+            const moneda = document.getElementById('facturaMoneda').value;
+            let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
+            const tasa = moneda === 'CUP' ? 970 : 1;
+            const totalFactura = moneda === 'CUP' ? total * tasa : total;
+            const comision = gestor ? total * 0.05 : 0;
+
+            // Generar número de factura secuencial
+            const { count } = await db.from('facturas').select('*', { count: 'exact', head: true });
+            const numero = `FAC-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
+
+            // Insertar factura
+            const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{
+                numero, tipo: 'normal', gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0],
+                subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa, comision_gestor: comision, estado: 'emitida'
+            }]).select();
+
+            if (facturaError) { alert('Error: ' + facturaError.message); return; }
+            const facturaId = facturaData[0].id;
+
+            // Insertar detalle
+            const detalle = facturaDetalle.map(i => ({
+                factura_id: facturaId, producto_id: i.producto_id,
+                cantidad: i.cantidad, precio_unitario: i.precio, subtotal: i.precio * i.cantidad, talla: i.talla
+            }));
+            await db.from('factura_detalle').insert(detalle);
+
+            // Actualizar stock y movimientos
+            for (const item of facturaDetalle) {
+                if (item.producto_id) {
+                    const prod = productosCache.find(p => p.id === item.producto_id);
+                    if (prod) {
+                        await db.from('productos').update({ stock_actual: (prod.stock_actual || 0) - item.cantidad }).eq('id', prod.id);
+                        await db.from('movimientos_inventario').insert([{
+                            producto_id: prod.id, tipo: 'salida_venta', cantidad: -item.cantidad,
+                            motivo: `Venta ${numero}`, referencia_id: facturaId
+                        }]);
+                    }
+                }
+            }
+
+            showToast('Factura guardada: ' + numero);
+            facturaDetalle = [];
+            renderFacturaDetalle();
+            cargarDatosIniciales();
+        }
+
+        // --- INVENTARIO ---
+        async function cargarInventario() {
+            const cont = document.getElementById('inventarioLista');
+            cont.innerHTML = 'Cargando...';
+            const { data, error } = await db.from('productos').select('*').order('nombre');
+            if (error) { cont.innerHTML = 'Error'; return; }
+            cont.innerHTML = '';
+            data.forEach(p => {
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                div.innerHTML = `
+                    <strong>${p.nombre}</strong>
+                    <small>Código: ${p.codigo || '—'} | Stock: ${p.stock_actual || 0} | Costo: $${p.costo_usd || 0}</small>
+                `;
+                cont.appendChild(div);
+            });
+        }
+
+        // --- UTILIDADES ---
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2500);
+        }
+
+        // Registrar Service Worker
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+        }
+    </script>
+</body>
+</html>
