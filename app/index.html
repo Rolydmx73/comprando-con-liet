@@ -177,18 +177,23 @@
                 <div id="facturasLista"></div>
             </div>
 
-            <div id="inventarioScreen" class="hidden">
-                <h3>📦 Inventario</h3>
-                <div class="totales-inv" id="totalesInv"></div>
-                <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
-                <div id="inventarioLista"></div>
-            </div>
+        <div id="inventarioScreen" class="hidden">
+            <h3>📦 Inventario</h3>
+            <div class="totales-inv" id="totalesInv"></div>
+            <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-weight:normal;">
+            <input type="checkbox" id="chkOcultarStockCero" onchange="renderInventario()" style="width:auto;">
+                Ocultar productos con stock 0
+            </label>
+            <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
+            <div id="inventarioLista"></div>
+        </div>
 
       <div id="cobrosScreen" class="hidden">
                 <h3>💰 Cobros</h3>
                 <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
                 <button class="btn btn-primary" style="flex:1; margin:0;" onclick="cargarCobrosPendientes()">📋 Pendientes (CxC)</button>
                 <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarHistoricoCobros()">📚 Histórico</button>
+                <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarAnticipos()">⏳ Anticipos</button>
                 </div>
                 <button class="btn btn-success" onclick="abrirNuevoCobro()">➕ Nuevo cobro / Anticipado</button>
                 <div id="cxcFiltroCliente" class="card" style="padding:10px; margin-top:15px;">
@@ -388,7 +393,6 @@
                 const optTienda = Array.from(selGes.options).find(o => o.value.toUpperCase() === 'TIENDA');
                 if (optTienda) selGes.value = optTienda.value;
             }
-            verificarAnticiposCliente();
         }
 
         async function verificarAnticiposCliente() {
@@ -642,16 +646,39 @@
             }
             showToast('Factura guardada: ' + numero);
             facturaDetalle = []; renderFacturaDetalle(); await cargarDatosIniciales();
-            if (cobrar) {
-                abrirCobroDesdeFactura(facturaId, { id: facturaId, numero, cliente_nombre: clienteNombre, moneda, total: totalFactura, tasa_cambio: tasa, estado: 'emitida', cliente_id: clienteId });
+
+            // Verificar si el cliente tiene anticipos disponibles (solo después de guardar la factura)
+            let anticipoAplicado = false;
+                if (clienteId) {
+                const { data: anticipos } = await db.from('cobros').select('*')
+                .eq('cliente_id', clienteId).eq('es_anticipado', true).eq('aplicado', false);
+                if (anticipos && anticipos.length > 0) {
+            let totalAntUSD = 0;
+            anticipos.forEach(a => { totalAntUSD += a.moneda === 'CUP' ? a.monto / (a.tasa_cambio || 970) : a.monto; });
+                if (totalAntUSD > 0.01) {
+                if (confirm(`💡 El cliente ${clienteNombre} tiene un anticipo de $${totalAntUSD.toFixed(2)} USD. ¿Desea aplicarlo a esta factura ahora?`)) {
+                await aplicarAnticipo(facturaId, clienteId, totalFactura);
+                anticipoAplicado = true;
             }
+        }
+    }
+}
+
+                if (cobrar && !anticipoAplicado) {
+                abrirCobroDesdeFactura(facturaId, { id: facturaId, numero, cliente_nombre: clienteNombre, moneda, total: totalFactura, tasa_cambio: tasa, estado: 'emitida', cliente_id: clienteId });
+}
         }
 
         function renderInventario() {
             const q = (document.getElementById('buscarInv').value || '').toLowerCase();
             const lista = document.getElementById('inventarioLista');
-            const filtrados = productosCache.filter(p => (p.nombre && p.nombre.toLowerCase().includes(q)) || (p.codigo && p.codigo.toLowerCase().includes(q)) || (p.descripcion && p.descripcion.toLowerCase().includes(q)));
-            const totalProductos = filtrados.length;
+            const ocultarCero = document.getElementById('chkOcultarStockCero')?.checked || false;
+            const filtrados = productosCache.filter(p => {
+            const coincide = (p.nombre && p.nombre.toLowerCase().includes(q)) || (p.codigo && p.codigo.toLowerCase().includes(q)) || (p.descripcion && p.descripcion.toLowerCase().includes(q));
+                if (!coincide) return false;
+                if (ocultarCero && (p.stock_actual || 0) <= 0) return false;
+            return true;
+});         const totalProductos = filtrados.length;
             const totalUnidades = filtrados.reduce((s, p) => s + (p.stock_actual || 0), 0);
             const totalCosto = filtrados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
             document.getElementById('totalesInv').innerHTML = `<div><span class="num">${totalProductos}</span><span class="lbl">Productos</span></div><div><span class="num">${totalUnidades}</span><span class="lbl">Unidades</span></div><div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>`;
@@ -1151,6 +1178,78 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
             document.getElementById('divFacturaNumero').classList.toggle('hidden', esAnt);
             document.getElementById('divClienteAnticipado').classList.toggle('hidden', !esAnt);
         }
+        async function cargarAnticipos() {
+            const cont = document.getElementById('cobrosCont');
+            if (!cont) return;
+
+    // Poblar combobox de clientes (reutiliza el que ya está o créalo)
+        cont.innerHTML = `
+            <div class="card" style="padding:10px;">
+                <label>Filtrar por cliente:</label>
+                <select id="anticipoClienteSelect" onchange="renderAnticipos()">
+                <option value="todos">Todos los clientes</option>
+            </select>
+        </div>
+        <div class="totales-inv" id="totalesAnticipos"></div>
+        <div id="anticiposLista"></div>
+    `;
+
+    const sel = document.getElementById('anticipoClienteSelect');
+    clientesCache.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c.id;
+        o.textContent = c.nombre;
+        sel.appendChild(o);
+    });
+
+    // Cargar anticipos
+    const { data: anticipos, error } = await db.from('cobros').select('*')
+        .eq('es_anticipado', true).eq('aplicado', false)
+        .order('fecha', { ascending: false });
+
+    if (error) { document.getElementById('anticiposLista').innerHTML = 'Error: ' + error.message; return; }
+
+    window._anticiposCache = anticipos || [];
+    await renderAnticipos();
+}
+
+async function renderAnticipos() {
+    const sel = document.getElementById('anticipoClienteSelect');
+    const clienteFiltro = sel ? sel.value : 'todos';
+    const lista = document.getElementById('anticiposLista');
+    if (!lista) return;
+
+    let filtrados = (window._anticiposCache || []).slice();
+    if (clienteFiltro !== 'todos') {
+        filtrados = filtrados.filter(a => a.cliente_id === clienteFiltro);
+    }
+
+    const totalUSD = filtrados.reduce((s, a) => {
+        const monto = parseFloat(a.monto || 0);
+        return s + (a.moneda === 'CUP' ? monto / (a.tasa_cambio || 970) : monto);
+    }, 0);
+
+    const totalesEl = document.getElementById('totalesAnticipos');
+    totalesEl.innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Anticipos</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
+
+    lista.innerHTML = '';
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<p style="text-align:center;color:#999;">No hay anticipos disponibles para este filtro.</p>';
+        return;
+    }
+
+    filtrados.forEach(a => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `
+            <strong>⏳ ANTICIPO — ${a.cliente_nombre || 'Cliente desconocido'}</strong>
+            <small>📅 ${a.fecha} | 💵 ${a.moneda} ${parseFloat(a.monto).toFixed(2)} (${a.metodo})</small>
+            ${a.notas ? `<br><small>📝 ${a.notas}</small>` : ''}
+            <button class="btn btn-danger" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="eliminarCobro('${a.id}', '')">🗑️ Eliminar</button>
+        `;
+        lista.appendChild(div);
+    });
+}
 
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
