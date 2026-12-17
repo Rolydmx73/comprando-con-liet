@@ -210,11 +210,13 @@
 <!-- COMPRAS / RECEPCIÓN -->
 <div id="comprasScreen" class="hidden">
     <h3>🚚 Recepción (IR)</h3>
-    <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
-        <button class="btn btn-primary" style="flex:1; margin:0;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
-        <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarRecepciones()">📄 Histórico IR</button>
-        <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarCxP()">💰 CxP</button>
-    </div>
+<div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
+    <button class="btn btn-primary" style="flex:1; margin:0;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
+    <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarRecepciones()">📄 Histórico IR</button>
+    <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarCxP()">💰 CxP</button>
+    <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarHistoricoPagos()">📚 Pagos</button>
+    <button class="btn btn-success" style="flex:1; margin:0;" onclick="abrirNuevoPagoProv()">➕ Pago/Antic.</button>
+</div>
     <div id="comprasCont"></div>
 </div>
 
@@ -414,6 +416,35 @@
         <button class="btn btn-secondary" style="margin-top:10px;" onclick="cerrarModalDetalleCompra()">Cerrar</button>
     </div>
 </div>
+        <!-- Modal pago a proveedor -->
+<div id="modalPagoProveedor" class="modal hidden">
+    <div class="modal-content">
+        <h3 id="pagoTitulo">💰 Registrar Pago a Proveedor</h3>
+        <div id="pagoCompraInfo"></div>
+        <input type="hidden" id="pagoCompraId">
+        <input type="hidden" id="pagoSaldoUSD">
+        <label>Moneda:</label>
+        <select id="pagoMoneda" onchange="recalcularMontoPago()">
+            <option value="USD">USD</option>
+            <option value="CUP">CUP</option>
+        </select>
+        <label>Monto a pagar:</label>
+        <input type="number" id="pagoMonto" step="0.01">
+        <small id="pagoSaldoInfo" style="color:#777; font-size:0.8em;"></small>
+        <label>Método:</label>
+        <select id="pagoMetodo">
+            <option value="efectivo">Efectivo</option>
+            <option value="transferencia_cup">Transferencia CUP</option>
+            <option value="transferencia_usd">Transferencia USD</option>
+            <option value="zelle">Zelle</option>
+        </select>
+        <label>Notas:</label>
+        <input type="text" id="pagoNotas">
+        <button class="btn btn-success" onclick="confirmarPagoProveedor()">Confirmar Pago</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('modalPagoProveedor').classList.add('hidden')">Cancelar</button>
+    </div>
+</div>
+        
         <!-- MAYOR DE PRODUCTOS -->
     <div id="mayorScreen" class="hidden">
         <h3>🗂️ Mayor de Productos</h3>
@@ -1706,6 +1737,345 @@ async function anularRecepcion(compraId, c) {
     showToast('Recepción anulada y stock devuelto');
     cerrarModalDetalleCompra(); await cargarRecepciones(); await cargarDatosIniciales();
 } 
+        // ===== CxP PROVEEDORES =====
+let pagosProveedorCache = [];
+let comprasProvNumeroMap = {};
+
+async function actualizarEstadoCompra(compraId) {
+    const { data: comp } = await db.from('compras').select('total, moneda, tasa_cambio, estado').eq('id', compraId).single();
+    if (!comp || comp.estado === 'anulada') return;
+    const { data: pagos } = await db.from('pagos_proveedor').select('monto, moneda, tasa_cambio').eq('compra_id', compraId);
+    let pagadoUSD = 0;
+    (pagos || []).forEach(p => { pagadoUSD += p.moneda === 'CUP' ? p.monto / (p.tasa_cambio || 970) : p.monto; });
+    const totalUSD = comp.moneda === 'CUP' ? comp.total / (comp.tasa_cambio || 970) : comp.total;
+    let estado = 'pendiente';
+    if (pagadoUSD >= totalUSD - 0.01) estado = 'pagado';
+    else if (pagadoUSD > 0.01) estado = 'parcial';
+    await db.from('compras').update({ estado }).eq('id', compraId);
+}
+
+async function cargarCxP() {
+    const cont = document.getElementById('comprasCont'); if (!cont) return;
+    cont.innerHTML = `
+        <div class="card" style="padding:10px;">
+            <label>Filtrar por proveedor:</label>
+            <select id="cxpProveedorSelect" onchange="renderCxP()">
+                <option value="todos">Todos los proveedores</option>
+            </select>
+        </div>
+        <div class="totales-inv" id="totalesCxP"></div>
+        <div id="cxpLista"></div>
+    `;
+    await cargarProveedoresCache();
+    const sel = document.getElementById('cxpProveedorSelect');
+    proveedoresCache.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; sel.appendChild(o); });
+
+    // Cache de compras pendientes y pagos anticipados
+    const { data: compras } = await db.from('compras').select('*').in('estado', ['pendiente', 'parcial']).order('fecha', { ascending: false });
+    window._cxComprasCache = compras || [];
+    const { data: anticipos } = await db.from('pagos_proveedor').select('*').eq('es_anticipado', true).eq('aplicado', false);
+    window._anticiposProvCache = anticipos || [];
+
+    // Mapa número de compra
+    const { data: todas } = await db.from('compras').select('id, numero');
+    comprasProvNumeroMap = {};
+    (todas || []).forEach(c => comprasProvNumeroMap[c.id] = c.numero);
+
+    await renderCxP();
+}
+
+async function renderCxP() {
+    const sel = document.getElementById('cxpProveedorSelect');
+    const provFiltro = sel ? sel.value : 'todos';
+    const lista = document.getElementById('cxpLista'); if (!lista) return;
+
+    let registros = [];
+    for (const c of (window._cxComprasCache || [])) {
+        const { data: pagos } = await db.from('pagos_proveedor').select('monto, moneda, tasa_cambio').eq('compra_id', c.id);
+        let pagadoUSD = 0; (pagos || []).forEach(p => { pagadoUSD += p.moneda === 'CUP' ? p.monto / (p.tasa_cambio || 970) : p.monto; });
+        const totalUSD = c.moneda === 'CUP' ? c.total / (c.tasa_cambio || 970) : c.total;
+        const saldo = totalUSD - pagadoUSD;
+        if (saldo <= 0.01) continue;
+        registros.push({ compra: c, saldoUSD: saldo });
+    }
+    if (provFiltro !== 'todos') registros = registros.filter(r => r.compra.proveedor_id === provFiltro);
+
+    // Totalizador
+    const totalUSD = registros.reduce((s, r) => s + r.saldoUSD, 0);
+    const provsUnicos = new Set(registros.map(r => r.compra.proveedor_id || r.compra.proveedor_nombre));
+    const totalesEl = document.getElementById('totalesCxP');
+    if (provFiltro === 'todos') {
+        totalesEl.innerHTML = `<div><span class="num">${provsUnicos.size}</span><span class="lbl">Proveedores con CxP</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Importe total USD</span></div>`;
+    } else {
+        totalesEl.innerHTML = `<div><span class="num">${registros.length}</span><span class="lbl">Recepciones</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Importe total USD</span></div>`;
+    }
+
+    if (registros.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay CxP para este filtro.</p>'; return; }
+
+    // Anticipos por proveedor
+    const anticiposPorProv = {};
+    (window._anticiposProvCache || []).forEach(a => {
+        if (!a.proveedor_id) return;
+        const montoUSD = a.moneda === 'CUP' ? a.monto / (a.tasa_cambio || 970) : a.monto;
+        anticiposPorProv[a.proveedor_id] = (anticiposPorProv[a.proveedor_id] || 0) + montoUSD;
+    });
+
+    let html = '';
+    registros.forEach(r => {
+        const c = r.compra;
+        const anticipo = c.proveedor_id ? (anticiposPorProv[c.proveedor_id] || 0) : 0;
+        const tieneAnticipo = anticipo > 0.01;
+        html += `<div class="list-item">
+            <strong>${c.numero} — ${c.proveedor_nombre || '—'}</strong>
+            <small>📅 ${c.fecha} | Total: $${r.saldoUSD.toFixed(2)} USD</small><br>
+            <b style="color:#e74c3c;">Saldo: $${r.saldoUSD.toFixed(2)} USD</b>
+            ${tieneAnticipo ? `<br><small style="color:#2980b9;">💡 Anticipo disponible: $${anticipo.toFixed(2)} USD</small><br><button class="btn btn-warning" style="margin-top:6px;padding:6px 10px;font-size:0.8em;" onclick="aplicarAnticipoProveedor('${c.id}', '${c.proveedor_id}', ${r.saldoUSD})">Aplicar anticipo</button>` : ''}
+            <button class="btn btn-success" style="margin-top:8px;padding:8px;font-size:0.85em;" onclick='abrirPagoProveedor("${c.id}", ${JSON.stringify(c).replace(/'/g, "&#39;")})'>💰 Pagar</button>
+        </div>`;
+    });
+    lista.innerHTML = html;
+}
+
+async function aplicarAnticipoProveedor(compraId, proveedorId, saldoUSD) {
+    if (!confirm(`¿Aplicar anticipo a esta recepción por hasta $${saldoUSD.toFixed(2)} USD?`)) return;
+    const { data: anticipos } = await db.from('pagos_proveedor').select('*').eq('proveedor_id', proveedorId).eq('es_anticipado', true).eq('aplicado', false).order('fecha', { ascending: true });
+    if (!anticipos || anticipos.length === 0) { alert('No hay anticipos disponibles.'); return; }
+    let restanteUSD = saldoUSD;
+    const tasa = getTasaCambio();
+    for (const ant of anticipos) {
+        if (restanteUSD <= 0.01) break;
+        const antUSD = ant.moneda === 'CUP' ? ant.monto / (ant.tasa_cambio || 970) : ant.monto;
+        const aplicarUSD = Math.min(antUSD, restanteUSD);
+        const aplicarMonto = ant.moneda === 'CUP' ? aplicarUSD * (ant.tasa_cambio || 970) : aplicarUSD;
+        await db.from('pagos_proveedor').insert([{
+            compra_id: compraId, monto: aplicarMonto, moneda: ant.moneda, tasa_cambio: ant.tasa_cambio || tasa,
+            metodo: 'anticipo', fecha: new Date().toISOString().split('T')[0],
+            notas: `Aplicación de anticipo ${ant.id}`, es_anticipado: false, aplicado: false,
+            proveedor_id: proveedorId, proveedor_nombre: ant.proveedor_nombre
+        }]);
+        const restanteAnt = antUSD - aplicarUSD;
+        if (restanteAnt <= 0.01) await db.from('pagos_proveedor').update({ aplicado: true }).eq('id', ant.id);
+        else {
+            const nuevoMonto = ant.moneda === 'CUP' ? restanteAnt * (ant.tasa_cambio || 970) : restanteAnt;
+            await db.from('pagos_proveedor').update({ monto: nuevoMonto }).eq('id', ant.id);
+        }
+        restanteUSD -= aplicarUSD;
+    }
+    await actualizarEstadoCompra(compraId);
+    showToast('Anticipo aplicado correctamente');
+    await cargarCxP();
+}
+
+async function abrirPagoProveedor(compraId, c) {
+    if (c.estado === 'pagado') { alert('⛔ Esta recepción ya está pagada.'); return; }
+    if (c.estado === 'anulada') { alert('⛔ Esta recepción está anulada.'); return; }
+    const { data: pagos } = await db.from('pagos_proveedor').select('monto, moneda, tasa_cambio').eq('compra_id', compraId);
+    let pagadoUSD = 0; (pagos || []).forEach(p => { pagadoUSD += p.moneda === 'CUP' ? p.monto / (p.tasa_cambio || 970) : p.monto; });
+    const totalUSD = c.moneda === 'CUP' ? c.total / (c.tasa_cambio || 970) : c.total;
+    const saldoUSD = totalUSD - pagadoUSD;
+    if (saldoUSD <= 0.01) { alert('⛔ No hay saldo pendiente.'); return; }
+    document.getElementById('pagoTitulo').innerText = '💰 Registrar Pago a Proveedor';
+    document.getElementById('pagoCompraInfo').innerText = `${c.numero} — ${c.proveedor_nombre || '—'}`;
+    document.getElementById('pagoCompraId').value = compraId;
+    document.getElementById('pagoSaldoUSD').value = saldoUSD;
+    document.getElementById('pagoMoneda').value = c.moneda || 'USD';
+    document.getElementById('pagoMetodo').value = 'efectivo';
+    document.getElementById('pagoNotas').value = '';
+    recalcularMontoPago();
+    document.getElementById('modalPagoProveedor').classList.remove('hidden');
+}
+
+function recalcularMontoPago() {
+    const saldoUSD = parseFloat(document.getElementById('pagoSaldoUSD').value || 0);
+    const moneda = document.getElementById('pagoMoneda').value;
+    const tasa = getTasaCambio();
+    const monto = moneda === 'CUP' ? saldoUSD * tasa : saldoUSD;
+    document.getElementById('pagoMonto').value = monto.toFixed(2);
+    document.getElementById('pagoSaldoInfo').innerText = `Saldo pendiente: $${saldoUSD.toFixed(2)} USD (equiv. ${moneda} ${monto.toFixed(2)})`;
+}
+
+async function confirmarPagoProveedor() {
+    const compraId = document.getElementById('pagoCompraId').value;
+    const monto = parseFloat(document.getElementById('pagoMonto').value);
+    const moneda = document.getElementById('pagoMoneda').value;
+    const metodo = document.getElementById('pagoMetodo').value;
+    const notas = document.getElementById('pagoNotas').value;
+    const saldoUSD = parseFloat(document.getElementById('pagoSaldoUSD').value || 0);
+    if (!monto || monto <= 0) { alert('Monto inválido'); return; }
+    const tasa = getTasaCambio();
+    const montoUSD = moneda === 'CUP' ? monto / tasa : monto;
+    if (montoUSD > saldoUSD + 0.01) { alert(`⛔ El monto ($${montoUSD.toFixed(2)} USD) supera la deuda ($${saldoUSD.toFixed(2)} USD).`); return; }
+    const { data: comp } = await db.from('compras').select('proveedor_id, proveedor_nombre').eq('id', compraId).single();
+    const { error } = await db.from('pagos_proveedor').insert([{
+        compra_id: compraId, monto, moneda, tasa_cambio: tasa, metodo,
+        fecha: new Date().toISOString().split('T')[0], notas,
+        es_anticipado: false, aplicado: false,
+        proveedor_id: comp?.proveedor_id || null, proveedor_nombre: comp?.proveedor_nombre || null
+    }]);
+    if (error) { alert('Error: ' + error.message); return; }
+    await actualizarEstadoCompra(compraId);
+    document.getElementById('modalPagoProveedor').classList.add('hidden');
+    showToast('Pago registrado');
+    await cargarCxP();
+}
+
+// ===== HISTÓRICO DE PAGOS =====
+async function cargarPagosProvCache() {
+    const { data } = await db.from('pagos_proveedor').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+    pagosProveedorCache = data || [];
+    const { data: comps } = await db.from('compras').select('id, numero');
+    comprasProvNumeroMap = {};
+    (comps || []).forEach(c => comprasProvNumeroMap[c.id] = c.numero);
+}
+
+async function cargarHistoricoPagos() {
+    const cont = document.getElementById('comprasCont'); if (!cont) return;
+    await cargarProveedoresCache();
+    cont.innerHTML = `
+        <div class="card" style="padding:10px;">
+            <div class="row-2">
+                <div>
+                    <label>Tipo:</label>
+                    <select id="filtroPagoTipo" onchange="renderListaPagos()">
+                        <option value="todos">Todos</option>
+                        <option value="compra">Solo compras</option>
+                        <option value="anticipado">Solo anticipados</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Buscar:</label>
+                    <input type="text" id="filtroPagoTexto" oninput="renderListaPagos()" placeholder="Proveedor, factura...">
+                </div>
+            </div>
+            <div class="row-2">
+                <div><label>Desde:</label><input type="date" id="filtroPagoDesde" onchange="renderListaPagos()"></div>
+                <div><label>Hasta:</label><input type="date" id="filtroPagoHasta" onchange="renderListaPagos()"></div>
+            </div>
+            <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosPagos()">🗑️ Limpiar filtros</button>
+        </div>
+        <div class="totales-inv" id="totalesPagos"></div>
+        <div id="pagosLista"></div>
+    `;
+    await cargarPagosProvCache();
+    await renderListaPagos();
+}
+
+async function renderListaPagos() {
+    const lista = document.getElementById('pagosLista'); if (!lista) return;
+    const tipo = document.getElementById('filtroPagoTipo')?.value || 'todos';
+    const q = (document.getElementById('filtroPagoTexto')?.value || '').toLowerCase();
+    const desde = document.getElementById('filtroPagoDesde')?.value;
+    const hasta = document.getElementById('filtroPagoHasta')?.value;
+    let filtrados = pagosProveedorCache.slice();
+    if (tipo === 'compra') filtrados = filtrados.filter(p => !p.es_anticipado);
+    if (tipo === 'anticipado') filtrados = filtrados.filter(p => p.es_anticipado);
+    if (desde) filtrados = filtrados.filter(p => p.fecha >= desde);
+    if (hasta) filtrados = filtrados.filter(p => p.fecha <= hasta);
+    if (q) filtrados = filtrados.filter(p => {
+        const num = p.compra_id ? (comprasProvNumeroMap[p.compra_id] || '') : '';
+        return (p.proveedor_nombre || '').toLowerCase().includes(q) || (p.notas || '').toLowerCase().includes(q) || (p.metodo || '').toLowerCase().includes(q) || num.toLowerCase().includes(q);
+    });
+    const totalUSD = filtrados.reduce((s, p) => { const m = parseFloat(p.monto || 0); return s + (p.moneda === 'CUP' ? m / (p.tasa_cambio || 970) : m); }, 0);
+    document.getElementById('totalesPagos').innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Pagos</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
+    lista.innerHTML = '';
+    if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay pagos.</p>'; return; }
+    filtrados.forEach(p => {
+        const num = p.compra_id ? (comprasProvNumeroMap[p.compra_id] || '—') : null;
+        const tipoLabel = p.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${num || 'Compra'}`;
+        const div = document.createElement('div'); div.className = 'list-item';
+        div.innerHTML = `<strong>${tipoLabel} — ${p.proveedor_nombre || '—'}</strong><small>📅 ${p.fecha} | 💵 ${p.moneda} ${parseFloat(p.monto).toFixed(2)} (${p.metodo})</small>${p.notas ? `<br><small>📝 ${p.notas}</small>` : ''}<button class="btn btn-warning" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="editarPagoProv('${p.id}')">✏️ Editar</button><button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarPagoProv('${p.id}', '${p.compra_id || ''}')">🗑️ Eliminar</button>`;
+        lista.appendChild(div);
+    });
+}
+
+function limpiarFiltrosPagos() {
+    document.getElementById('filtroPagoTexto').value = '';
+    document.getElementById('filtroPagoDesde').value = '';
+    document.getElementById('filtroPagoHasta').value = '';
+    document.getElementById('filtroPagoTipo').value = 'todos';
+    renderListaPagos();
+}
+
+async function editarPagoProv(id) {
+    const { data: p } = await db.from('pagos_proveedor').select('*').eq('id', id).single(); if (!p) return;
+    const monto = prompt(`Nuevo monto (${p.moneda}):`, p.monto); if (monto === null) return;
+    const metodo = prompt('Método (efectivo, transferencia_cup, transferencia_usd, zelle):', p.metodo); if (metodo === null) return;
+    await db.from('pagos_proveedor').update({ monto: parseFloat(monto), metodo }).eq('id', id);
+    if (p.compra_id) await actualizarEstadoCompra(p.compra_id);
+    showToast('Pago actualizado'); await cargarPagosProvCache(); await renderListaPagos();
+}
+async function eliminarPagoProv(id, compraId) {
+    if (!confirm('¿Eliminar este pago?')) return;
+    await db.from('pagos_proveedor').delete().eq('id', id);
+    if (compraId) await actualizarEstadoCompra(compraId);
+    showToast('Pago eliminado'); await cargarPagosProvCache(); await renderListaPagos();
+}
+
+// ===== NUEVO PAGO / ANTICIPADO =====
+async function abrirNuevoPagoProv() {
+    await cargarProveedoresCache();
+    document.getElementById('pagoTitulo').innerText = '➕ Nuevo Pago / Anticipado';
+    document.getElementById('pagoCompraInfo').innerHTML = `<label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="chkPagoAnticipado" onchange="togglePagoAnticipado()" style="width:auto;"> Pago anticipado (sin recepción)</label><div id="divCompraNumero"><label>Número de recepción (COMP-...):</label><input type="text" id="pagoCompraNumero" placeholder="COMP-2026-001"></div><div id="divProvAnticipado" class="hidden"><label>Proveedor:</label><select id="pagoProveedorAnticipado"></select></div>`;
+    const sel = document.getElementById('pagoProveedorAnticipado'); sel.innerHTML = '';
+    proveedoresCache.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; sel.appendChild(o); });
+    document.getElementById('pagoCompraId').value = '';
+    document.getElementById('pagoSaldoUSD').value = '';
+    document.getElementById('pagoMoneda').value = 'USD';
+    document.getElementById('pagoMonto').value = '';
+    document.getElementById('pagoMetodo').value = 'efectivo';
+    document.getElementById('pagoNotas').value = '';
+    document.getElementById('pagoSaldoInfo').innerText = '';
+    document.getElementById('modalPagoProveedor').classList.remove('hidden');
+}
+function togglePagoAnticipado() {
+    const esAnt = document.getElementById('chkPagoAnticipado').checked;
+    document.getElementById('divCompraNumero').classList.toggle('hidden', esAnt);
+    document.getElementById('divProvAnticipado').classList.toggle('hidden', !esAnt);
+}
+
+async function confirmarPagoProveedor() {
+    const compraId = document.getElementById('pagoCompraId').value;
+    const monto = parseFloat(document.getElementById('pagoMonto').value);
+    const moneda = document.getElementById('pagoMoneda').value;
+    const metodo = document.getElementById('pagoMetodo').value;
+    const notas = document.getElementById('pagoNotas').value;
+    const saldoUSD = parseFloat(document.getElementById('pagoSaldoUSD').value || 0);
+    if (!monto || monto <= 0) { alert('Monto inválido'); return; }
+    const tasa = getTasaCambio();
+    const montoUSD = moneda === 'CUP' ? monto / tasa : monto;
+
+    if (compraId && montoUSD > saldoUSD + 0.01) { alert(`⛔ El monto ($${montoUSD.toFixed(2)} USD) supera la deuda ($${saldoUSD.toFixed(2)} USD).`); return; }
+
+    let compraIdFinal = compraId || null;
+    let provId = null, provNombre = null;
+
+    if (compraId) {
+        const { data: comp } = await db.from('compras').select('proveedor_id, proveedor_nombre').eq('id', compraId).single();
+        provId = comp?.proveedor_id; provNombre = comp?.proveedor_nombre;
+    } else {
+        const num = document.getElementById('pagoCompraNumero')?.value?.trim();
+        if (num) {
+            const { data: comp } = await db.from('compras').select('id, proveedor_id, proveedor_nombre').eq('numero', num).single();
+            if (!comp) { alert('Recepción no encontrada'); return; }
+            compraIdFinal = comp.id; provId = comp.proveedor_id; provNombre = comp.proveedor_nombre;
+        } else {
+            const sel = document.getElementById('pagoProveedorAnticipado');
+            provId = sel.value; provNombre = sel.options[sel.selectedIndex]?.textContent || '';
+        }
+    }
+
+    const { error } = await db.from('pagos_proveedor').insert([{
+        compra_id: compraIdFinal, monto, moneda, tasa_cambio: tasa, metodo,
+        fecha: new Date().toISOString().split('T')[0], notas,
+        es_anticipado: !compraIdFinal, aplicado: false,
+        proveedor_id: provId, proveedor_nombre: provNombre
+    }]);
+    if (error) { alert('Error: ' + error.message); return; }
+    if (compraIdFinal) await actualizarEstadoCompra(compraIdFinal);
+    document.getElementById('modalPagoProveedor').classList.add('hidden');
+    showToast('Pago registrado');
+    if (!document.getElementById('comprasScreen').classList.contains('hidden')) cargarCxP();
+}
 
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
