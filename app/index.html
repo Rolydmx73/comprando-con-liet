@@ -66,6 +66,7 @@
         .totales-inv .num { font-size: 1.1em; font-weight: bold; color: #d35400; display: block; }
         .totales-inv .lbl { font-size: 0.7em; color: #777; }
         .modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 500; display: flex; align-items: center; justify-content: center; padding: 12px; }
+        #modalProveedores { z-index: 600; }
         .modal-content { background: white; border-radius: 12px; padding: 18px; max-width: 600px; width: 100%; max-height: 90vh; overflow-y: auto; }
         .kardex-table { width: 100%; border-collapse: collapse; font-size: 0.8em; margin-top: 10px; }
         .kardex-table th, .kardex-table td { padding: 5px; border-bottom: 1px solid #eee; text-align: left; }
@@ -509,6 +510,7 @@
             if (screenId === 'leadsScreen') cargarLeads();
             if (screenId === 'facturarScreen') { cargarProductosFactura(); cargarCombos(); }
             if (screenId === 'inventarioScreen') renderInventario();
+            if (screenId === 'mayorScreen') renderMayor();
             if (screenId === 'facturasScreen') { cargarGestoresFiltroFacturas(); cargarFacturas(); }
             if (screenId === 'cobrosScreen') { document.getElementById('cobrosCont').innerHTML = ''; }
         }
