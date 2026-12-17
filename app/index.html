@@ -188,8 +188,26 @@
             <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
             <div id="inventarioLista"></div>
         </div>
-
-      <div id="cobrosScreen" class="hidden">
+    <!-- MAYOR DE PRODUCTOS -->
+    <div id="mayorScreen" class="hidden">
+        <h3>🗂️ Mayor de Productos</h3>
+        <div class="card" style="padding:10px;">
+            <div class="row-2">
+                <div>
+                    <label>Buscar (código, nombre):</label>
+                    <input type="text" id="buscarMayor" oninput="renderMayor()" placeholder="Código o nombre...">
+                </div>
+                <div>
+                    <label>Proveedor:</label>
+                    <select id="filtroMayorProveedor" onchange="renderMayor()"></select>
+                </div>
+            </div>
+            <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormProductoMayor(null)">➕ Nuevo producto</button>
+        </div>
+        <div class="totales-inv" id="totalesMayor"></div>
+        <div id="mayorLista"></div>
+    </div>
+     <div id="cobrosScreen" class="hidden">
                 <h3>💰 Cobros</h3>
                 <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
                 <button class="btn btn-primary" style="flex:1; margin:0;" onclick="cargarCobrosPendientes()">📋 Pendientes (CxC)</button>
@@ -205,28 +223,27 @@
             </div>          
             <div class="totales-inv" id="totalesCxC"></div>
             <div id="cobrosCont"></div>
-    </div>
+        </div>
 
 <!-- COMPRAS / RECEPCIÓN -->
-<div id="comprasScreen" class="hidden">
-    <h3>🚚 Recepción (IR)</h3>
-<div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
-    <button class="btn btn-primary" style="flex:1; margin:0;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
-    <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarRecepciones()">📄 Histórico IR</button>
-    <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarCxP()">💰 CxP</button>
-    <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarHistoricoPagos()">📚 Pagos</button>
-    <button class="btn btn-success" style="flex:1; margin:0;" onclick="abrirNuevoPagoProv()">➕ Pago/Antic.</button>
-</div>
-    <div id="comprasCont"></div>
-</div>
-
-            <div id="reportesScreen" class="hidden">
-                <h3>Reportes</h3>
-                <p>Módulo en construcción...</p>
-            </div>
-
-        </div>
+    <div id="comprasScreen" class="hidden">
+        <h3>🚚 Recepción (IR)</h3>
+        <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
+        <button class="btn btn-primary" style="flex:1; margin:0;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
+        <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarRecepciones()">📄 Histórico IR</button>
+        <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarCxP()">💰 CxP</button>
+        <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarHistoricoPagos()">📚 Pagos</button>
+        <button class="btn btn-success" style="flex:1; margin:0;" onclick="abrirNuevoPagoProv()">➕ Pago/Antic.</button>
     </div>
+        <div id="comprasCont"></div>
+    </div>
+
+     <div id="reportesScreen" class="hidden">
+     <h3>Reportes</h3>
+     <p>Módulo en construcción...</p>
+      </div>
+  </div>
+</div>
 
     <div id="carritoBar" class="carrito-bar hidden">
         <span onclick="toggleCarritoPanel()" style="cursor:pointer;">🛒 <b id="carritoCount">0</b> | <b id="carritoTotal">$0.00</b> <small>▼</small></span>
@@ -317,6 +334,8 @@
             </div>
             <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalGestores').classList.add('hidden')">Cerrar</button>
         </div>
+        </div>
+        
         <!-- Modal gestión de proveedores (reutilizable) -->
 <div id="modalProveedores" class="modal hidden">
     <div class="modal-content">
@@ -443,29 +462,7 @@
         <button class="btn btn-success" onclick="confirmarPagoProveedor()">Confirmar Pago</button>
         <button class="btn btn-secondary" onclick="document.getElementById('modalPagoProveedor').classList.add('hidden')">Cancelar</button>
     </div>
-</div>
-        
-        <!-- MAYOR DE PRODUCTOS -->
-    <div id="mayorScreen" class="hidden">
-        <h3>🗂️ Mayor de Productos</h3>
-        <div class="card" style="padding:10px;">
-        <div class="row-2">
-        <div>
-        <label>Buscar (código, nombre):</label>
-        <input type="text" id="buscarMayor" oninput="renderMayor()" placeholder="Código o nombre...">
-        </div>
-        <div>
-        <label>Proveedor:</label>
-        <select id="filtroMayorProveedor" onchange="renderMayor()"></select>
-        </div>
-        </div>
-        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormProductoMayor(null)">➕ Nuevo producto</button>
-        </div>
-        <div class="totales-inv" id="totalesMayor"></div>
-        <div id="mayorLista"></div>
-        </div>
-    </div>
-
+    
     <div class="toast" id="toast"></div>
 
     <script>
