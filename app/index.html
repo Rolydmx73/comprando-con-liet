@@ -109,6 +109,7 @@
                     <div class="menu-item" onclick="showScreen('cobrosScreen')"><span class="icon">💰</span>Cobros</div>
                     <div class="menu-item" onclick="showScreen('comprasScreen')"><span class="icon">🚚</span>Compras</div>
                     <div class="menu-item" onclick="showScreen('reportesScreen')"><span class="icon">📊</span>Reportes</div>
+                    <div class="menu-item" onclick="showScreen('mayorScreen')"><span class="icon">🗂️</span>Mayor Productos</div>
                 </div>
                 <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
             </div>
@@ -206,10 +207,16 @@
             <div id="cobrosCont"></div>
     </div>
 
-            <div id="comprasScreen" class="hidden">
-                <h3>Compras</h3>
-                <p>Módulo en construcción...</p>
-            </div>
+<!-- COMPRAS / RECEPCIÓN -->
+<div id="comprasScreen" class="hidden">
+    <h3>🚚 Recepción (IR)</h3>
+    <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
+        <button class="btn btn-primary" style="flex:1; margin:0;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
+        <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarRecepciones()">📄 Histórico IR</button>
+        <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarCxP()">💰 CxP</button>
+    </div>
+    <div id="comprasCont"></div>
+</div>
 
             <div id="reportesScreen" class="hidden">
                 <h3>Reportes</h3>
@@ -308,6 +315,124 @@
             </div>
             <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalGestores').classList.add('hidden')">Cerrar</button>
         </div>
+        <!-- Modal gestión de proveedores (reutilizable) -->
+<div id="modalProveedores" class="modal hidden">
+    <div class="modal-content">
+        <h3>🏭 Gestión de Proveedores</h3>
+        <input type="text" id="buscarProveedorModal" oninput="renderListaProveedoresModal()" placeholder="🔍 Buscar...">
+        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormProveedor(null)">➕ Nuevo proveedor</button>
+        <div id="listaProveedoresModal" style="max-height:220px; overflow-y:auto; margin-top:10px;"></div>
+        <div id="formProveedor" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
+            <h4 id="formProveedorTitulo">Nuevo Proveedor</h4>
+            <input type="hidden" id="formProveedorId">
+            <label>Nombre:</label><input type="text" id="formProveedorNombre">
+            <label>Teléfono:</label><input type="text" id="formProveedorTelefono">
+            <label>Tipo:</label>
+            <select id="formProveedorTipo">
+                <option value="nacional">Nacional</option>
+                <option value="internacional">Internacional</option>
+            </select>
+            <label>Notas:</label><input type="text" id="formProveedorNotas">
+            <button class="btn btn-success" onclick="guardarFormProveedor()">Guardar</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('formProveedor').classList.add('hidden')">Cancelar</button>
+        </div>
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalProveedores').classList.add('hidden')">Cerrar</button>
+    </div>
+</div>
+
+<!-- Modal nuevo/editar producto (Mayor) -->
+<div id="modalProductoMayor" class="modal hidden">
+    <div class="modal-content">
+        <h3 id="modalProductoTitulo">Nuevo Producto</h3>
+        <input type="hidden" id="mpId">
+        <label>Código:</label><input type="text" id="mpCodigo" placeholder="Ej: 23006">
+        <label>Nombre:</label><input type="text" id="mpNombre">
+        <label>Descripción:</label><input type="text" id="mpDescripcion">
+        <label>Precio USD:</label><input type="number" step="0.01" id="mpPrecio">
+        <label>Costo USD:</label><input type="number" step="0.01" id="mpCosto">
+        <label>URL de Imagen:</label><input type="text" id="mpImagen">
+        <label>Tallas:</label><input type="text" id="mpTallas">
+        <label>Tipo de propiedad:</label>
+        <select id="mpTipoPropiedad">
+            <option value="propio">Propio</option>
+            <option value="consignacion">Consignación</option>
+        </select>
+        <label>Proveedor:</label>
+        <select id="mpProveedor"></select>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="abrirModalProveedores()">🏭 Gestionar proveedores</button>
+        <label>Activo:</label>
+        <select id="mpActivo">
+            <option value="true">Sí</option>
+            <option value="false">No</option>
+        </select>
+        <button class="btn btn-success" onclick="guardarProductoMayor()">Guardar</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('modalProductoMayor').classList.add('hidden')">Cancelar</button>
+    </div>
+</div>
+
+<!-- Modal nueva recepción (IR) -->
+<div id="modalRecepcion" class="modal hidden">
+    <div class="modal-content">
+        <h3>🚚 Nueva Recepción (IR)</h3>
+        <label>Proveedor:</label>
+        <select id="recProveedor"></select>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="abrirModalProveedores()">🏭 Gestionar proveedores</button>
+        <label>Tipo de pago:</label>
+        <select id="recTipoPago">
+            <option value="contado">Contado</option>
+            <option value="credito">Crédito</option>
+            <option value="consignacion">Consignación</option>
+        </select>
+        <div class="row-2">
+            <div>
+                <label>Moneda:</label>
+                <select id="recMoneda" onchange="calcularTotalRecepcion()">
+                    <option value="USD">USD</option>
+                    <option value="CUP">CUP</option>
+                </select>
+            </div>
+            <div>
+                <label>Tasa USD→CUP:</label>
+                <input type="number" id="recTasa" step="0.01" onchange="calcularTotalRecepcion()">
+            </div>
+        </div>
+        <label>Buscar producto en el Mayor:</label>
+        <input type="text" id="buscarProductoRec" oninput="buscarProductosRec()" placeholder="Código o nombre...">
+        <div id="productosRecLista" style="max-height:150px; overflow-y:auto;"></div>
+        <h4>Detalle de la recepción</h4>
+        <div id="recDetalle"></div>
+        <div class="total-row"><span>Total:</span><span id="recTotal">$0.00</span></div>
+        <label>Notas:</label><input type="text" id="recNotas">
+        <button class="btn btn-success" onclick="guardarRecepcion()">Guardar Recepción</button>
+        <button class="btn btn-secondary" onclick="document.getElementById('modalRecepcion').classList.add('hidden')">Cancelar</button>
+    </div>
+</div>
+        <div id="modalDetalleCompra" class="modal hidden">
+    <div class="modal-content">
+        <div id="detalleCompraCont"></div>
+        <div id="compraAcciones" style="margin-top:15px;"></div>
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="cerrarModalDetalleCompra()">Cerrar</button>
+    </div>
+</div>
+        <!-- MAYOR DE PRODUCTOS -->
+    <div id="mayorScreen" class="hidden">
+        <h3>🗂️ Mayor de Productos</h3>
+        <div class="card" style="padding:10px;">
+        <div class="row-2">
+        <div>
+        <label>Buscar (código, nombre):</label>
+        <input type="text" id="buscarMayor" oninput="renderMayor()" placeholder="Código o nombre...">
+        </div>
+        <div>
+        <label>Proveedor:</label>
+        <select id="filtroMayorProveedor" onchange="renderMayor()"></select>
+        </div>
+        </div>
+        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormProductoMayor(null)">➕ Nuevo producto</button>
+        </div>
+        <div class="totales-inv" id="totalesMayor"></div>
+        <div id="mayorLista"></div>
+        </div>
     </div>
 
     <div class="toast" id="toast"></div>
@@ -324,6 +449,9 @@
         let carritoFacturacion = JSON.parse(localStorage.getItem('carritoFacturacion') || '[]');
         let facturaActualId = null;
         let facturasNumeroMap = {};
+        let proveedoresCache = [];
+        let comprasCache = [];
+        let recDetalleActual = [];
 
         function login() {
             const u = document.getElementById('loginUser').value;
@@ -1250,6 +1378,334 @@ async function renderAnticipos() {
         lista.appendChild(div);
     });
 }
+       // ===== PROVEEDORES =====
+async function cargarProveedoresCache() {
+    const { data } = await db.from('proveedores').select('*').order('nombre');
+    proveedoresCache = data || [];
+}
+function abrirModalProveedores() {
+    document.getElementById('buscarProveedorModal').value = '';
+    document.getElementById('formProveedor').classList.add('hidden');
+    renderListaProveedoresModal();
+    document.getElementById('modalProveedores').classList.remove('hidden');
+}
+function renderListaProveedoresModal() {
+    const q = (document.getElementById('buscarProveedorModal').value || '').toLowerCase();
+    const cont = document.getElementById('listaProveedoresModal');
+    const filtrados = proveedoresCache.filter(p => (p.nombre || '').toLowerCase().includes(q));
+    cont.innerHTML = '';
+    if (filtrados.length === 0) { cont.innerHTML = '<p style="color:#999;font-size:0.9em;">Sin proveedores.</p>'; return; }
+    filtrados.forEach(p => {
+        const div = document.createElement('div'); div.className = 'list-item';
+        div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
+        div.innerHTML = `<span><b>${p.nombre}</b><br><small>📞 ${p.telefono || '—'} | ${p.tipo || 'nacional'}</small></span><span><button class="btn btn-warning" style="width:auto;margin:0;padding:6px 10px;font-size:0.8em;" onclick="abrirFormProveedor('${p.id}')">✏️</button> <button class="btn btn-danger" style="width:auto;margin:0;padding:6px 10px;font-size:0.8em;" onclick="borrarProveedor('${p.id}')">🗑️</button></span>`;
+        cont.appendChild(div);
+    });
+}
+function abrirFormProveedor(id) {
+    const form = document.getElementById('formProveedor');
+    if (id) {
+        const p = proveedoresCache.find(x => x.id === id); if (!p) return;
+        document.getElementById('formProveedorTitulo').innerText = 'Editar Proveedor';
+        document.getElementById('formProveedorId').value = p.id;
+        document.getElementById('formProveedorNombre').value = p.nombre;
+        document.getElementById('formProveedorTelefono').value = p.telefono || '';
+        document.getElementById('formProveedorTipo').value = p.tipo || 'nacional';
+        document.getElementById('formProveedorNotas').value = p.notas || '';
+    } else {
+        document.getElementById('formProveedorTitulo').innerText = 'Nuevo Proveedor';
+        document.getElementById('formProveedorId').value = '';
+        document.getElementById('formProveedorNombre').value = '';
+        document.getElementById('formProveedorTelefono').value = '';
+        document.getElementById('formProveedorTipo').value = 'nacional';
+        document.getElementById('formProveedorNotas').value = '';
+    }
+    form.classList.remove('hidden');
+}
+async function guardarFormProveedor() {
+    const id = document.getElementById('formProveedorId').value;
+    const nombre = document.getElementById('formProveedorNombre').value.trim();
+    if (!nombre) { alert('Nombre requerido'); return; }
+    const obj = { nombre, telefono: document.getElementById('formProveedorTelefono').value, tipo: document.getElementById('formProveedorTipo').value, notas: document.getElementById('formProveedorNotas').value };
+    const res = id ? await db.from('proveedores').update(obj).eq('id', id) : await db.from('proveedores').insert([obj]);
+    if (res.error) { alert('Error: ' + res.error.message); return; }
+    await cargarProveedoresCache();
+    document.getElementById('formProveedor').classList.add('hidden');
+    renderListaProveedoresModal();
+    if (!document.getElementById('modalProductoMayor').classList.contains('hidden')) poblarProveedoresSelect('mpProveedor');
+    if (!document.getElementById('modalRecepcion').classList.contains('hidden')) poblarProveedoresSelect('recProveedor');
+    showToast('Proveedor guardado');
+}
+async function borrarProveedor(id) {
+    if (!confirm('¿Eliminar este proveedor?')) return;
+    const { error } = await db.from('proveedores').delete().eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    await cargarProveedoresCache();
+    renderListaProveedoresModal();
+    showToast('Proveedor eliminado');
+}
+function poblarProveedoresSelect(selectId) {
+    const sel = document.getElementById(selectId); if (!sel) return;
+    const valorActual = sel.value;
+    sel.innerHTML = '<option value="">-- Sin proveedor --</option>';
+    proveedoresCache.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; sel.appendChild(o); });
+    if (valorActual) sel.value = valorActual;
+}
+
+// ===== MAYOR DE PRODUCTOS =====
+async function renderMayor() {
+    await cargarProveedoresCache();
+    const selProv = document.getElementById('filtroMayorProveedor');
+    if (selProv && selProv.options.length <= 1) {
+        selProv.innerHTML = '<option value="todos">Todos los proveedores</option>';
+        proveedoresCache.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; selProv.appendChild(o); });
+    }
+    const q = (document.getElementById('buscarMayor').value || '').toLowerCase();
+    const provFiltro = selProv ? selProv.value : 'todos';
+    let filtrados = productosCache.slice();
+    if (q) filtrados = filtrados.filter(p => (p.codigo || '').toLowerCase().includes(q) || (p.nombre || '').toLowerCase().includes(q) || (p.descripcion || '').toLowerCase().includes(q));
+    if (provFiltro !== 'todos') filtrados = filtrados.filter(p => p.proveedor_id === provFiltro);
+    document.getElementById('totalesMayor').innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Productos</span></div><div><span class="num">$${filtrados.reduce((s,p)=>s+(p.stock_actual||0)*(p.costo_usd||0),0).toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>`;
+    const lista = document.getElementById('mayorLista'); lista.innerHTML = '';
+    if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay productos.</p>'; return; }
+    filtrados.forEach(p => {
+        const div = document.createElement('div'); div.className = 'inv-item';
+        div.onclick = (e) => { if (e.target.tagName !== 'BUTTON') abrirFichaProducto(p.id); };
+        div.innerHTML = `<img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'"><div class="inv-info"><h4>${p.nombre}</h4><small>🔖 ${p.codigo || 's/c'} | 🏷️ ${p.tipo_propiedad || 'propio'}</small><small>💰 $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0} | 🏭 ${proveedoresCache.find(x=>x.id===p.proveedor_id)?.nombre || '—'}</small></div><div class="inv-actions"><button class="inv-add" onclick="event.stopPropagation(); abrirNuevaRecepcion('${p.id}')">+ Recep.</button><button class="inv-info-btn" onclick="event.stopPropagation(); abrirFormProductoMayor('${p.id}')">✏️</button></div>`;
+        lista.appendChild(div);
+    });
+}
+function abrirFormProductoMayor(id) {
+    poblarProveedoresSelect('mpProveedor');
+    if (id) {
+        const p = productosCache.find(x => x.id === id); if (!p) return;
+        document.getElementById('modalProductoTitulo').innerText = 'Editar Producto';
+        document.getElementById('mpId').value = p.id;
+        document.getElementById('mpCodigo').value = p.codigo || '';
+        document.getElementById('mpNombre').value = p.nombre || '';
+        document.getElementById('mpDescripcion').value = p.descripcion || '';
+        document.getElementById('mpPrecio').value = p.precio_usd || '';
+        document.getElementById('mpCosto').value = p.costo_usd || '';
+        document.getElementById('mpImagen').value = p.imagen_url || '';
+        document.getElementById('mpTallas').value = p.tallas || '';
+        document.getElementById('mpTipoPropiedad').value = p.tipo_propiedad || 'propio';
+        document.getElementById('mpProveedor').value = p.proveedor_id || '';
+        document.getElementById('mpActivo').value = p.activo ? 'true' : 'false';
+    } else {
+        document.getElementById('modalProductoTitulo').innerText = 'Nuevo Producto';
+        document.getElementById('mpId').value = '';
+        ['mpCodigo','mpNombre','mpDescripcion','mpPrecio','mpCosto','mpImagen','mpTallas'].forEach(i => document.getElementById(i).value = '');
+        document.getElementById('mpTipoPropiedad').value = 'propio';
+        document.getElementById('mpProveedor').value = '';
+        document.getElementById('mpActivo').value = 'true';
+    }
+    document.getElementById('modalProductoMayor').classList.remove('hidden');
+}
+async function guardarProductoMayor() {
+    const id = document.getElementById('mpId').value;
+    const codigo = document.getElementById('mpCodigo').value.trim();
+    const nombre = document.getElementById('mpNombre').value.trim();
+    if (!codigo || !nombre) { alert('Código y nombre requeridos'); return; }
+    const obj = {
+        codigo, nombre,
+        descripcion: document.getElementById('mpDescripcion').value,
+        precio_usd: parseFloat(document.getElementById('mpPrecio').value) || 0,
+        costo_usd: parseFloat(document.getElementById('mpCosto').value) || 0,
+        imagen_url: document.getElementById('mpImagen').value,
+        tallas: document.getElementById('mpTallas').value,
+        tipo_propiedad: document.getElementById('mpTipoPropiedad').value,
+        proveedor_id: document.getElementById('mpProveedor').value || null,
+        activo: document.getElementById('mpActivo').value === 'true'
+    };
+    const res = id ? await db.from('productos').update(obj).eq('id', id) : await db.from('productos').insert([obj]);
+    if (res.error) { alert('Error: ' + res.error.message); return; }
+    document.getElementById('modalProductoMayor').classList.add('hidden');
+    await cargarDatosIniciales();
+    showToast('Producto guardado');
+    if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
+    if (!document.getElementById('inventarioScreen').classList.contains('hidden')) renderInventario();
+}
+
+// ===== NUEVA RECEPCIÓN (IR) =====
+async function abrirNuevaRecepcion(productoId = null) {
+    await cargarProveedoresCache();
+    poblarProveedoresSelect('recProveedor');
+    document.getElementById('recTipoPago').value = 'contado';
+    document.getElementById('recMoneda').value = 'USD';
+    document.getElementById('recTasa').value = getTasaCambio();
+    document.getElementById('buscarProductoRec').value = '';
+    document.getElementById('recNotas').value = '';
+    recDetalleActual = [];
+    if (productoId) {
+        const p = productosCache.find(x => x.id === productoId);
+        if (p) {
+            recDetalleActual.push({ producto_id: p.id, nombre: p.nombre, codigo: p.codigo, costo: p.costo_usd || 0, cantidad: 1 });
+            if (p.proveedor_id) document.getElementById('recProveedor').value = p.proveedor_id;
+        }
+    }
+    renderRecDetalle();
+    buscarProductosRec();
+    document.getElementById('modalRecepcion').classList.remove('hidden');
+}
+function buscarProductosRec() {
+    const q = (document.getElementById('buscarProductoRec').value || '').toLowerCase();
+    const lista = document.getElementById('productosRecLista'); lista.innerHTML = '';
+    productosCache.filter(p => (p.nombre || '').toLowerCase().includes(q) || (p.codigo || '').toLowerCase().includes(q)).forEach(p => {
+        const div = document.createElement('div'); div.className = 'list-item';
+        div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
+        div.innerHTML = `<span><b>${p.codigo || 's/c'}</b> - ${p.nombre}</span><button class="btn btn-success" style="width:auto;margin:0;padding:6px 10px;font-size:0.8em;" onclick="agregarARec('${p.id}')">+</button>`;
+        lista.appendChild(div);
+    });
+}
+function agregarARec(productoId) {
+    const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
+    const existing = recDetalleActual.find(f => f.producto_id === productoId);
+    if (existing) existing.cantidad++;
+    else recDetalleActual.push({ producto_id: prod.id, nombre: prod.nombre, codigo: prod.codigo, costo: prod.costo_usd || 0, cantidad: 1 });
+    renderRecDetalle();
+}
+function renderRecDetalle() {
+    const cont = document.getElementById('recDetalle'); cont.innerHTML = '';
+    if (recDetalleActual.length === 0) { cont.innerHTML = '<p style="color:#999;font-size:0.9em;">No hay productos.</p>'; calcularTotalRecepcion(); return; }
+    recDetalleActual.forEach((item, idx) => {
+        const div = document.createElement('div'); div.className = 'producto-row';
+        div.innerHTML = `<div class="prod-nombre">${item.codigo || 's/c'} - ${item.nombre}</div><div class="prod-controles"><input type="number" step="0.01" value="${item.costo}" onchange="cambiarCostoRec(${idx}, this.value)" style="width:80px;margin:0;padding:6px;font-size:0.85em;"><div class="qty"><button onclick="cambiarCantidadRec(${idx}, -1)">-</button><span>${item.cantidad}</span><button onclick="cambiarCantidadRec(${idx}, 1)">+</button><button class="del" onclick="quitarDeRec(${idx})">×</button></div><span class="prod-precio">$${(item.costo * item.cantidad).toFixed(2)}</span></div>`;
+        cont.appendChild(div);
+    });
+    calcularTotalRecepcion();
+}
+function cambiarCantidadRec(idx, delta) { recDetalleActual[idx].cantidad += delta; if (recDetalleActual[idx].cantidad < 1) recDetalleActual.splice(idx, 1); renderRecDetalle(); }
+function cambiarCostoRec(idx, val) { recDetalleActual[idx].costo = parseFloat(val) || 0; renderRecDetalle(); }
+function quitarDeRec(idx) { recDetalleActual.splice(idx, 1); renderRecDetalle(); }
+function calcularTotalRecepcion() {
+    let total = recDetalleActual.reduce((s, i) => s + i.costo * i.cantidad, 0);
+    const moneda = document.getElementById('recMoneda').value;
+    const tasa = parseFloat(document.getElementById('recTasa').value) || getTasaCambio();
+    if (moneda === 'CUP') total *= tasa;
+    document.getElementById('recTotal').innerText = `${moneda} ${total.toFixed(2)}`;
+}
+async function guardarRecepcion() {
+    if (recDetalleActual.length === 0) { alert('Agrega productos'); return; }
+    const proveedorId = document.getElementById('recProveedor').value;
+    const proveedorNombre = document.getElementById('recProveedor').options[document.getElementById('recProveedor').selectedIndex]?.textContent || '';
+    const tipoPago = document.getElementById('recTipoPago').value;
+    const moneda = document.getElementById('recMoneda').value;
+    const tasa = parseFloat(document.getElementById('recTasa').value) || getTasaCambio();
+    let total = recDetalleActual.reduce((s, i) => s + i.costo * i.cantidad, 0);
+    const totalRec = moneda === 'CUP' ? total * tasa : total;
+    const { count } = await db.from('compras').select('*', { count: 'exact', head: true });
+    const numero = `COMP-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
+    const estado = tipoPago === 'contado' ? 'recibido' : 'pendiente';
+    const { data: compraData, error: compraError } = await db.from('compras').insert([{ numero, proveedor_id: proveedorId || null, proveedor_nombre: proveedorNombre, tipo_pago: tipoPago, fecha: new Date().toISOString().split('T')[0], total: totalRec, moneda, tasa_cambio: tasa, estado, notas: document.getElementById('recNotas').value }]).select();
+    if (compraError) { alert('Error: ' + compraError.message); return; }
+    const compraId = compraData[0].id;
+    const detalle = recDetalleActual.map(i => ({ compra_id: compraId, producto_id: i.producto_id, cantidad: i.cantidad, costo_unitario: i.costo, subtotal: i.costo * i.cantidad }));
+    await db.from('compra_detalle').insert(detalle);
+    for (const item of recDetalleActual) {
+        if (item.producto_id) {
+            const prod = productosCache.find(p => p.id === item.producto_id);
+            if (prod) {
+                const update = { stock_actual: (prod.stock_actual || 0) + item.cantidad, costo_usd: item.costo };
+                if (tipoPago === 'consignacion') { update.tipo_propiedad = 'consignacion'; update.proveedor_id = proveedorId; }
+                await db.from('productos').update(update).eq('id', prod.id);
+                await db.from('movimientos_inventario').insert([{ producto_id: prod.id, tipo: 'entrada_compra', cantidad: item.cantidad, motivo: `Recepción ${numero}`, referencia_id: compraId }]);
+            }
+        }
+    }
+    showToast('Recepción guardada: ' + numero);
+    recDetalleActual = []; renderRecDetalle();
+    document.getElementById('modalRecepcion').classList.add('hidden');
+    await cargarDatosIniciales();
+    if (!document.getElementById('comprasScreen').classList.contains('hidden')) cargarRecepciones();
+    if (!document.getElementById('inventarioScreen').classList.contains('hidden')) renderInventario();
+    if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
+}
+
+// ===== HISTÓRICO DE RECEPCIONES (IR) =====
+async function cargarRecepciones() {
+    const cont = document.getElementById('comprasCont'); if (!cont) return;
+    cont.innerHTML = `
+        <div class="card" style="padding:10px;">
+            <label>Buscar (Nº IR, proveedor):</label>
+            <input type="text" id="filtroRecTexto" oninput="renderListaRecepciones()" placeholder="COMP-2026-001...">
+            <div class="row-2">
+                <div><label>Desde:</label><input type="date" id="filtroRecDesde" onchange="renderListaRecepciones()"></div>
+                <div><label>Hasta:</label><input type="date" id="filtroRecHasta" onchange="renderListaRecepciones()"></div>
+            </div>
+            <div class="row-2">
+                <div><label>Estado:</label>
+                    <select id="filtroRecEstado" onchange="renderListaRecepciones()">
+                        <option value="todos">Todos</option>
+                        <option value="recibido">Recibido</option>
+                        <option value="pendiente">Pendiente</option>
+                        <option value="parcial">Parcial</option>
+                        <option value="pagado">Pagado</option>
+                        <option value="anulada">Anulada</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="totales-inv" id="totalesRec"></div>
+        <div id="recLista"></div>
+    `;
+    const { data } = await db.from('compras').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+    comprasCache = data || [];
+    await renderListaRecepciones();
+}
+async function renderListaRecepciones() {
+    const lista = document.getElementById('recLista'); if (!lista) return;
+    const q = (document.getElementById('filtroRecTexto')?.value || '').toLowerCase();
+    const desde = document.getElementById('filtroRecDesde')?.value;
+    const hasta = document.getElementById('filtroRecHasta')?.value;
+    const estado = document.getElementById('filtroRecEstado')?.value || 'todos';
+    let filtrados = comprasCache.slice();
+    if (desde) filtrados = filtrados.filter(c => c.fecha >= desde);
+    if (hasta) filtrados = filtrados.filter(c => c.fecha <= hasta);
+    if (estado !== 'todos') filtrados = filtrados.filter(c => c.estado === estado);
+    if (q) filtrados = filtrados.filter(c => (c.numero || '').toLowerCase().includes(q) || (c.proveedor_nombre || '').toLowerCase().includes(q));
+    const totalUSD = filtrados.reduce((s, c) => { const monto = parseFloat(c.total || 0); return s + (c.moneda === 'CUP' ? monto / (c.tasa_cambio || 970) : monto); }, 0);
+    document.getElementById('totalesRec').innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Recepciones</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
+    lista.innerHTML = '';
+    if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay recepciones.</p>'; return; }
+    filtrados.forEach(c => {
+        const div = document.createElement('div'); div.className = 'list-item';
+        div.innerHTML = `<strong>${c.numero} — ${c.proveedor_nombre || '—'}</strong><small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.total || 0).toFixed(2)} | ${c.tipo_pago}</small><br><span class="tag ${c.estado === 'pagado' ? 'tag-cerrado' : (c.estado === 'anulada' ? 'tag-perdido' : 'tag-nuevo')}">${(c.estado || '').toUpperCase()}</span><button class="btn btn-primary" style="margin-top:8px;padding:8px;font-size:0.85em;" onclick="abrirDetalleRecepcion('${c.id}')">Ver detalle</button>`;
+        lista.appendChild(div);
+    });
+}
+async function abrirDetalleRecepcion(compraId) {
+    const c = comprasCache.find(x => x.id === compraId); if (!c) return;
+    const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', compraId);
+    let detalleHTML = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Costo</th><th>Subtotal</th></tr></thead><tbody>';
+    for (const d of (detalle || [])) {
+        let prodInfo = '';
+        if (d.producto_id) { const { data: p } = await db.from('productos').select('nombre, codigo').eq('id', d.producto_id).single(); if (p) prodInfo = `${p.codigo || 's/c'} - ${p.nombre}`; }
+        detalleHTML += `<tr><td>${prodInfo || 'Producto'}</td><td>${d.cantidad}</td><td>$${parseFloat(d.costo_unitario || 0).toFixed(2)}</td><td>$${parseFloat(d.subtotal || 0).toFixed(2)}</td></tr>`;
+    }
+    detalleHTML += '</tbody></table>';
+    const cont = document.getElementById('detalleCompraCont');
+    cont.innerHTML = `<h3 style="margin-top:0;">${c.numero}</h3><p><b>Proveedor:</b> ${c.proveedor_nombre || '—'}</p><p><b>Fecha:</b> ${c.fecha} | <b>Tipo:</b> ${c.tipo_pago}</p><p><b>Estado:</b> ${(c.estado || '').toUpperCase()}</p><p><b>Moneda:</b> ${c.moneda} | <b>Tasa:</b> ${c.tasa_cambio || 1}</p><h4>Detalle</h4>${detalleHTML}<p><b>Total:</b> ${c.moneda} ${parseFloat(c.total || 0).toFixed(2)}</p>`;
+    const acc = document.getElementById('compraAcciones'); acc.innerHTML = '';
+    if (c.estado !== 'anulada') {
+        const btnAnular = document.createElement('button'); btnAnular.className = 'btn btn-danger'; btnAnular.innerText = '🗑️ Anular recepción'; btnAnular.onclick = () => anularRecepcion(compraId, c); acc.appendChild(btnAnular);
+    }
+    document.getElementById('modalDetalleCompra').classList.remove('hidden');
+}
+function cerrarModalDetalleCompra() { document.getElementById('modalDetalleCompra').classList.add('hidden'); }
+async function anularRecepcion(compraId, c) {
+    if (!confirm(`¿Anular la recepción ${c.numero}? Se devolverá el stock.`)) return;
+    const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', compraId);
+    for (const d of (detalle || [])) {
+        if (d.producto_id) {
+            const { data: prod } = await db.from('productos').select('stock_actual').eq('id', d.producto_id).single();
+            await db.from('productos').update({ stock_actual: (prod?.stock_actual || 0) - d.cantidad }).eq('id', d.producto_id);
+            await db.from('movimientos_inventario').insert([{ producto_id: d.producto_id, tipo: 'devolucion_proveedor', cantidad: -d.cantidad, motivo: `Anulación ${c.numero}`, referencia_id: compraId }]);
+        }
+    }
+    await db.from('compras').update({ estado: 'anulada' }).eq('id', compraId);
+    showToast('Recepción anulada y stock devuelto');
+    cerrarModalDetalleCompra(); await cargarRecepciones(); await cargarDatosIniciales();
+} 
 
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
