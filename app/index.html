@@ -863,35 +863,49 @@
             recalcularMontoCobro();
             document.getElementById('modalCobro').classList.remove('hidden');
         }
-        async function confirmarCobro() {
-            const facturaId = document.getElementById('cobroFacturaId').value;
-            const monto = parseFloat(document.getElementById('cobroMonto').value);
-            const moneda = document.getElementById('cobroMoneda').value;
-            const metodo = document.getElementById('cobroMetodo').value;
-            const notas = document.getElementById('cobroNotas').value;
-            const saldoUSD = parseFloat(document.getElementById('cobroSaldoFactura').value || 0);
-            if (!monto || monto <= 0) { alert('Monto inválido'); return; }
-            const tasa = getTasaCambio();
-            const montoUSD = moneda === 'CUP' ? monto / tasa : monto;
-            if (facturaId && montoUSD > saldoUSD + 0.01) {
-                alert(`⛔ Acceso denegado: el monto ($${montoUSD.toFixed(2)} USD) supera la deuda de esta factura ($${saldoUSD.toFixed(2)} USD).`);
-                return;
-            }
-            const { data: fact } = facturaId ? await db.from('facturas').select('cliente_id, cliente_nombre').eq('id', facturaId).single() : { data: null };
-            const { error } = await db.from('cobros').insert([{
-                factura_id: facturaId || null, monto, moneda, tasa_cambio: tasa, metodo,
-                fecha: new Date().toISOString().split('T')[0], notas,
-                es_anticipado: !facturaId,
-                cliente_id: fact?.cliente_id || null,
-                cliente_nombre: fact?.cliente_nombre || null
-            }]);
-            if (error) { alert('Error: ' + error.message); return; }
-            if (facturaId) await actualizarEstadoFactura(facturaId);
-            document.getElementById('modalCobro').classList.add('hidden');
-            showToast('Cobro registrado');
-            if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
-            if (!document.getElementById('cobrosScreen').classList.contains('hidden')) cargarCobrosPendientes();
+async function confirmarCobro() {
+    const facturaId = document.getElementById('cobroFacturaId').value;
+    const monto = parseFloat(document.getElementById('cobroMonto').value);
+    const moneda = document.getElementById('cobroMoneda').value;
+    const metodo = document.getElementById('cobroMetodo').value;
+    const notas = document.getElementById('cobroNotas').value;
+    const saldoUSD = parseFloat(document.getElementById('cobroSaldoFactura').value || 0);
+    if (!monto || monto <= 0) { alert('Monto inválido'); return; }
+    const tasa = getTasaCambio();
+    const montoUSD = moneda === 'CUP' ? monto / tasa : monto;
+    if (facturaId && montoUSD > saldoUSD + 0.01) {
+        alert(`⛔ Acceso denegado: el monto ($${montoUSD.toFixed(2)} USD) supera la deuda de esta factura ($${saldoUSD.toFixed(2)} USD).`);
+        return;
+    }
+
+    let clienteId = null, clienteNombre = null;
+    if (facturaId) {
+        const { data: fact } = await db.from('facturas').select('cliente_id, cliente_nombre').eq('id', facturaId).single();
+        clienteId = fact?.cliente_id || null;
+        clienteNombre = fact?.cliente_nombre || null;
+    } else {
+        // Anticipado: viene del select de clientes
+        const sel = document.getElementById('cobroClienteAnticipado');
+        if (sel) {
+            clienteId = sel.value;
+            clienteNombre = sel.options[sel.selectedIndex]?.textContent || null;
         }
+    }
+
+    const { error } = await db.from('cobros').insert([{
+        factura_id: facturaId || null, monto, moneda, tasa_cambio: tasa, metodo,
+        fecha: new Date().toISOString().split('T')[0], notas,
+        es_anticipado: !facturaId,
+        cliente_id: clienteId,
+        cliente_nombre: clienteNombre
+    }]);
+    if (error) { alert('Error: ' + error.message); return; }
+    if (facturaId) await actualizarEstadoFactura(facturaId);
+    document.getElementById('modalCobro').classList.add('hidden');
+    showToast('Cobro registrado');
+    if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
+    if (!document.getElementById('cobrosScreen').classList.contains('hidden')) cargarCobrosPendientes();
+}
         async function cargarCobrosPendientes() {
             const cont = document.getElementById('cobrosCont');
             if (!cont) return;
@@ -909,59 +923,138 @@
             }
             cont.innerHTML = html;
         }
-        async function cargarHistoricoCobros() {
-            const cont = document.getElementById('cobrosCont');
-            if (!cont) return;
-            cont.innerHTML = `
-                <div class="card" style="padding:10px;">
-                    <label>Buscar (cliente, método, notas):</label>
-                    <input type="text" id="filtroCobroTexto" oninput="renderListaCobros()" placeholder="Cliente, efectivo...">
-                    <div class="row-2">
-                        <div><label>Desde:</label><input type="date" id="filtroCobroDesde" onchange="renderListaCobros()"></div>
-                        <div><label>Hasta:</label><input type="date" id="filtroCobroHasta" onchange="renderListaCobros()"></div>
-                    </div>
-                    <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosCobros()">🗑️ Limpiar filtros</button>
+let cobrosCache = [];
+
+async function cargarHistoricoCobros() {
+    const cont = document.getElementById('cobrosCont');
+    if (!cont) return;
+    cont.innerHTML = `
+        <div class="card" style="padding:10px;">
+            <div class="row-2">
+                <div>
+                    <label>Tipo:</label>
+                    <select id="filtroCobroTipo" onchange="renderListaCobros()">
+                        <option value="todos">Todos</option>
+                        <option value="factura">Solo facturas</option>
+                        <option value="anticipado">Solo anticipados</option>
+                    </select>
                 </div>
-                <div id="cobrosLista"></div>
-            `;
-            await renderListaCobros();
-        }
-        async function renderListaCobros() {
-            const lista = document.getElementById('cobrosLista'); if (!lista) return;
-            lista.innerHTML = 'Cargando...';
-            const q = (document.getElementById('filtroCobroTexto')?.value || '').toLowerCase();
-            const desde = document.getElementById('filtroCobroDesde')?.value;
-            const hasta = document.getElementById('filtroCobroHasta')?.value;
-            let query = db.from('cobros').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
-            if (desde) query = query.gte('fecha', desde);
-            if (hasta) query = query.lte('fecha', hasta);
-            const { data: cobros, error } = await query;
-            if (error) { lista.innerHTML = 'Error: ' + error.message; return; }
-            let filtrados = cobros || [];
-            if (q) filtrados = filtrados.filter(c => (c.cliente_nombre || '').toLowerCase().includes(q) || (c.notas || '').toLowerCase().includes(q) || (c.metodo || '').toLowerCase().includes(q));
-            lista.innerHTML = '';
-            if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay cobros que coincidan.</p>'; return; }
-            filtrados.forEach(c => {
-                const div = document.createElement('div'); div.className = 'list-item';
-                div.innerHTML = `<strong>${c.es_anticipado ? '⏳ ANTICIPADO' : '🧾 Factura'} — ${c.cliente_nombre || '—'}</strong><small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</small>${c.notas ? `<br><small>📝 ${c.notas}</small>` : ''}<button class="btn btn-warning" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="editarCobro('${c.id}')">✏️ Editar</button><button class="btn btn-danger" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="eliminarCobro('${c.id}', '${c.factura_id || ''}')">🗑️ Eliminar</button>`;
-                lista.appendChild(div);
-            });
-        }
-        function limpiarFiltrosCobros() { document.getElementById('filtroCobroTexto').value = ''; document.getElementById('filtroCobroDesde').value = ''; document.getElementById('filtroCobroHasta').value = ''; renderListaCobros(); }
-        async function editarCobro(cobroId) {
-            const { data: c } = await db.from('cobros').select('*').eq('id', cobroId).single(); if (!c) return;
-            const nuevoMonto = prompt(`Nuevo monto (${c.moneda}):`, c.monto); if (nuevoMonto === null) return;
-            const nuevoMetodo = prompt('Método (efectivo, transferencia_cup, transferencia_usd, zelle):', c.metodo); if (nuevoMetodo === null) return;
-            await db.from('cobros').update({ monto: parseFloat(nuevoMonto), metodo: nuevoMetodo }).eq('id', cobroId);
-            if (c.factura_id) await actualizarEstadoFactura(c.factura_id);
-            showToast('Cobro actualizado'); renderListaCobros();
-        }
-        async function eliminarCobro(cobroId, facturaId) {
-            if (!confirm('¿Eliminar este cobro?')) return;
-            await db.from('cobros').delete().eq('id', cobroId);
-            if (facturaId) await actualizarEstadoFactura(facturaId);
-            showToast('Cobro eliminado'); renderListaCobros();
-        }
+                <div>
+                    <label>Buscar:</label>
+                    <input type="text" id="filtroCobroTexto" oninput="renderListaCobros()" placeholder="Cliente, factura, método...">
+                </div>
+            </div>
+            <div class="row-2">
+                <div><label>Desde:</label><input type="date" id="filtroCobroDesde" onchange="renderListaCobros()"></div>
+                <div><label>Hasta:</label><input type="date" id="filtroCobroHasta" onchange="renderListaCobros()"></div>
+            </div>
+            <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosCobros()">🗑️ Limpiar filtros</button>
+        </div>
+        <div class="totales-inv" id="totalesCobros"></div>
+        <div id="cobrosLista"></div>
+    `;
+    await cargarCobrosCache();
+    await renderListaCobros();
+}
+
+async function cargarCobrosCache() {
+    const { data, error } = await db.from('cobros').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+    if (!error) cobrosCache = data || [];
+    // También traer facturas para mapear numero
+    const { data: facts } = await db.from('facturas').select('id, numero');
+    window._facturasNumeroMap = {};
+    (facts || []).forEach(f => window._facturasNumeroMap[f.id] = f.numero);
+}
+
+async function renderListaCobros() {
+    const lista = document.getElementById('cobrosLista');
+    if (!lista) return;
+
+    const tipo = document.getElementById('filtroCobroTipo')?.value || 'todos';
+    const q = (document.getElementById('filtroCobroTexto')?.value || '').toLowerCase().trim();
+    const desde = document.getElementById('filtroCobroDesde')?.value;
+    const hasta = document.getElementById('filtroCobroHasta')?.value;
+
+    let filtrados = cobrosCache.slice();
+
+    if (tipo === 'factura') filtrados = filtrados.filter(c => !c.es_anticipado);
+    if (tipo === 'anticipado') filtrados = filtrados.filter(c => c.es_anticipado);
+
+    if (desde) filtrados = filtrados.filter(c => c.fecha >= desde);
+    if (hasta) filtrados = filtrados.filter(c => c.fecha <= hasta);
+
+    if (q) {
+        filtrados = filtrados.filter(c => {
+            const numeroFact = c.factura_id ? (window._facturasNumeroMap?.[c.factura_id] || '') : '';
+            return (c.cliente_nombre || '').toLowerCase().includes(q)
+                || (c.notas || '').toLowerCase().includes(q)
+                || (c.metodo || '').toLowerCase().includes(q)
+                || numeroFact.toLowerCase().includes(q);
+        });
+    }
+
+    // Totalizador en USD equivalente
+    const totalUSD = filtrados.reduce((s, c) => {
+        const monto = parseFloat(c.monto || 0);
+        return s + (c.moneda === 'CUP' ? monto / (c.tasa_cambio || 970) : monto);
+    }, 0);
+
+    document.getElementById('totalesCobros').innerHTML = `
+        <div><span class="num">${filtrados.length}</span><span class="lbl">Cobros</span></div>
+        <div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>
+    `;
+
+    lista.innerHTML = '';
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<p style="text-align:center;color:#999;">No hay cobros que coincidan.</p>';
+        return;
+    }
+
+    filtrados.forEach(c => {
+        const numeroFact = c.factura_id ? (window._facturasNumeroMap?.[c.factura_id] || '—') : null;
+        const tipoLabel = c.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${numeroFact || 'Factura'}`;
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `
+            <strong>${tipoLabel} — ${c.cliente_nombre || 'Cliente desconocido'}</strong>
+            <small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</small>
+            ${c.notas ? `<br><small>📝 ${c.notas}</small>` : ''}
+            <button class="btn btn-warning" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="editarCobro('${c.id}')">✏️ Editar</button>
+            <button class="btn btn-danger" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="eliminarCobro('${c.id}', '${c.factura_id || ''}')">🗑️ Eliminar</button>
+        `;
+        lista.appendChild(div);
+    });
+}
+
+function limpiarFiltrosCobros() {
+    document.getElementById('filtroCobroTexto').value = '';
+    document.getElementById('filtroCobroDesde').value = '';
+    document.getElementById('filtroCobroHasta').value = '';
+    document.getElementById('filtroCobroTipo').value = 'todos';
+    renderListaCobros();
+}
+async function editarCobro(cobroId) {
+    const { data: c } = await db.from('cobros').select('*').eq('id', cobroId).single();
+    if (!c) return;
+    const nuevoMonto = prompt(`Nuevo monto (${c.moneda}):`, c.monto);
+    if (nuevoMonto === null) return;
+    const nuevoMetodo = prompt('Método (efectivo, transferencia_cup, transferencia_usd, zelle):', c.metodo);
+    if (nuevoMetodo === null) return;
+    await db.from('cobros').update({ monto: parseFloat(nuevoMonto), metodo: nuevoMetodo }).eq('id', cobroId);
+    if (c.factura_id) await actualizarEstadoFactura(c.factura_id);
+    showToast('Cobro actualizado');
+    await cargarCobrosCache();
+    await renderListaCobros();
+}
+
+async function eliminarCobro(cobroId, facturaId) {
+    if (!confirm('¿Eliminar este cobro?')) return;
+    await db.from('cobros').delete().eq('id', cobroId);
+    if (facturaId) await actualizarEstadoFactura(facturaId);
+    showToast('Cobro eliminado');
+    await cargarCobrosCache();
+    await renderListaCobros();
+}
         async function abrirNuevoCobro() {
             document.getElementById('cobroTitulo').innerText = '➕ Nuevo Cobro / Anticipado';
             document.getElementById('cobroFacturaInfo').innerHTML = `<label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="chkAnticipado" onchange="toggleAnticipado()" style="width:auto;"> Cobro anticipado (sin factura)</label><div id="divFacturaNumero"><label>Número de factura:</label><input type="text" id="cobroFacturaNumero" placeholder="FAC-2026-001"></div><div id="divClienteAnticipado" class="hidden"><label>Cliente:</label><select id="cobroClienteAnticipado"></select></div>`;
