@@ -1445,6 +1445,7 @@ async function renderListaCobros() {
             <strong>${tipoLabel} — ${c.cliente_nombre || 'Cliente desconocido'}</strong>
             <small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</small>
             ${c.notas ? `<br><small>📝 ${c.notas}</small>` : ''}
+            ${c.factura_id ? `<button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verFacturaDesdeCobro('${c.factura_id}')">👁️ Ver factura</button>` : ''}
             <button class="btn btn-warning" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="editarCobro('${c.id}')">✏️ Editar</button>
             <button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarCobro('${c.id}', '${c.factura_id || ''}')">🗑️ Eliminar</button>
         `;
@@ -2485,7 +2486,72 @@ async function renderEstadoConsignacion() {
 
     cont.innerHTML = detalleHTML.length > 0 ? detalleHTML.join('') : '<p style="text-align:center;color:#999;">No hay productos en consignación.</p>';
 }
+        
+async function verFacturaDesdeCobro(facturaId) {
+    // Cargar la factura
+    const { data: f, error } = await db.from('facturas').select('*').eq('id', facturaId).single();
+    if (error || !f) { alert('No se encontró la factura'); return; }
 
+    // Cargar detalle
+    const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+    let detalleHTML = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>';
+    for (const d of (detalle || [])) {
+        let prodInfo = '';
+        if (d.producto_id) {
+            const { data: p } = await db.from('productos').select('nombre, codigo').eq('id', d.producto_id).single();
+            if (p) prodInfo = `${p.codigo || 's/c'} - ${p.nombre}`;
+        }
+        detalleHTML += `<tr><td>${prodInfo || 'Producto eliminado'}</td><td>${d.cantidad}</td><td>$${parseFloat(d.precio_unitario || 0).toFixed(2)}</td><td>$${parseFloat(d.subtotal || 0).toFixed(2)}</td></tr>`;
+    }
+    detalleHTML += '</tbody></table>';
+
+    // Cargar cobros
+    const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
+    let cobrosHTML = '';
+    if (cobros && cobros.length > 0) {
+        cobrosHTML = '<h4>Cobros registrados</h4><ul>';
+        cobros.forEach(c => {
+            cobrosHTML += `<li>${c.fecha} — ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</li>`;
+        });
+        cobrosHTML += '</ul>';
+    }
+
+    // Pintar el modal (reutilizando modalFactura)
+    const cont = document.getElementById('detalleFacturaCont');
+    cont.innerHTML = `
+        <h3 style="margin-top:0;">${f.numero}</h3>
+        <p><b>Cliente:</b> ${f.cliente_nombre || 'CLIENTE TIENDA'}</p>
+        <p><b>Fecha:</b> ${f.fecha} | <b>Gestor:</b> ${f.gestor_codigo || '—'}</p>
+        <p><b>Estado:</b> ${(f.estado || 'emitida').toUpperCase()}</p>
+        <p><b>Moneda:</b> ${f.moneda} | <b>Tasa:</b> ${f.tasa_cambio || 1}</p>
+        <h4>Detalle</h4>
+        ${detalleHTML}
+        <p><b>Subtotal:</b> $${parseFloat(f.subtotal || 0).toFixed(2)}</p>
+        <p><b>Total:</b> ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)}</p>
+        <p><b>Comisión gestor (5%):</b> $${parseFloat(f.comision_gestor || 0).toFixed(2)}</p>
+        ${cobrosHTML}
+    `;
+
+    // Acciones del modal (cobrar si no está pagada, anular si no está anulada)
+    const acc = document.getElementById('facturaAcciones');
+    acc.innerHTML = '';
+    if (f.estado !== 'anulada' && f.estado !== 'pagada') {
+        const btnCobrar = document.createElement('button');
+        btnCobrar.className = 'btn btn-success';
+        btnCobrar.innerText = '💰 Registrar cobro';
+        btnCobrar.onclick = () => abrirCobroDesdeFactura(facturaId, f);
+        acc.appendChild(btnCobrar);
+    }
+    if (f.estado !== 'anulada') {
+        const btnAnular = document.createElement('button');
+        btnAnular.className = 'btn btn-danger';
+        btnAnular.innerText = '🗑️ Anular factura';
+        btnAnular.onclick = () => anularFactura(facturaId, f);
+        acc.appendChild(btnAnular);
+    }
+
+    document.getElementById('modalFactura').classList.remove('hidden');
+}
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
         async function cargarTasaCambio() { const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1); if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup); }
