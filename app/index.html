@@ -1775,7 +1775,7 @@ async function cargarRecepciones() {
     cont.innerHTML = `
         <div class="card" style="padding:10px;">
             <label>Buscar (Nº IR, proveedor):</label>
-            <input type="text" id="filtroRecTexto" oninput="renderListaRecepciones()" placeholder="COMP-2026-001...">
+            <input type="text" id="filtroRecTexto" oninput="renderListaRecepciones()" placeholder="Nº IR, proveedor o producto...">
             <div class="row-2">
                 <div><label>Desde:</label><input type="date" id="filtroRecDesde" onchange="renderListaRecepciones()"></div>
                 <div><label>Hasta:</label><input type="date" id="filtroRecHasta" onchange="renderListaRecepciones()"></div>
@@ -1802,22 +1802,65 @@ async function cargarRecepciones() {
 }
 async function renderListaRecepciones() {
     const lista = document.getElementById('recLista'); if (!lista) return;
-    const q = (document.getElementById('filtroRecTexto')?.value || '').toLowerCase();
+    const q = (document.getElementById('filtroRecTexto')?.value || '').toLowerCase().trim();
     const desde = document.getElementById('filtroRecDesde')?.value;
     const hasta = document.getElementById('filtroRecHasta')?.value;
     const estado = document.getElementById('filtroRecEstado')?.value || 'todos';
+
     let filtrados = comprasCache.slice();
     if (desde) filtrados = filtrados.filter(c => c.fecha >= desde);
     if (hasta) filtrados = filtrados.filter(c => c.fecha <= hasta);
     if (estado !== 'todos') filtrados = filtrados.filter(c => c.estado === estado);
-    if (q) filtrados = filtrados.filter(c => (c.numero || '').toLowerCase().includes(q) || (c.proveedor_nombre || '').toLowerCase().includes(q));
-    const totalUSD = filtrados.reduce((s, c) => { const monto = parseFloat(c.total || 0); return s + (c.moneda === 'CUP' ? monto / (c.tasa_cambio || 970) : monto); }, 0);
-    document.getElementById('totalesRec').innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Recepciones</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
+
+    if (q) {
+        // Buscar por número de IR, proveedor o producto en el detalle
+        const idsRecepciones = filtrados.map(c => c.id);
+        let recepcionesConProducto = new Set();
+        if (idsRecepciones.length > 0) {
+            const { data: detalles } = await db.from('compra_detalle').select('compra_id, producto_id').in('compra_id', idsRecepciones);
+            const prodIds = (detalles || []).map(d => d.producto_id).filter(Boolean);
+            if (prodIds.length > 0) {
+                const { data: prods } = await db.from('productos').select('id, nombre, codigo').in('id', prodIds);
+                const prodMap = {};
+                (prods || []).forEach(p => prodMap[p.id] = p);
+                (detalles || []).forEach(d => {
+                    const p = prodMap[d.producto_id];
+                    if (p && ((p.nombre || '').toLowerCase().includes(q) || (p.codigo || '').toLowerCase().includes(q))) {
+                        recepcionesConProducto.add(d.compra_id);
+                    }
+                });
+            }
+        }
+        filtrados = filtrados.filter(c =>
+            (c.numero || '').toLowerCase().includes(q) ||
+            (c.proveedor_nombre || '').toLowerCase().includes(q) ||
+            recepcionesConProducto.has(c.id)
+        );
+    }
+
+    const totalUSD = filtrados.reduce((s, c) => {
+        const monto = parseFloat(c.total || 0);
+        return s + (c.moneda === 'CUP' ? monto / (c.tasa_cambio || 970) : monto);
+    }, 0);
+
+    document.getElementById('totalesRec').innerHTML = `
+        <div><span class="num">${filtrados.length}</span><span class="lbl">Recepciones</span></div>
+        <div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>
+    `;
+
     lista.innerHTML = '';
-    if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay recepciones.</p>'; return; }
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<p style="text-align:center;color:#999;">No hay recepciones que coincidan.</p>';
+        return;
+    }
     filtrados.forEach(c => {
         const div = document.createElement('div'); div.className = 'list-item';
-        div.innerHTML = `<strong>${c.numero} — ${c.proveedor_nombre || '—'}</strong><small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.total || 0).toFixed(2)} | ${c.tipo_pago}</small><br><span class="tag ${c.estado === 'pagado' ? 'tag-cerrado' : (c.estado === 'anulada' ? 'tag-perdido' : 'tag-nuevo')}">${(c.estado || '').toUpperCase()}</span><button class="btn btn-primary" style="margin-top:8px;padding:8px;font-size:0.85em;" onclick="abrirDetalleRecepcion('${c.id}')">Ver detalle</button>`;
+        div.innerHTML = `
+            <strong>${c.numero} — ${c.proveedor_nombre || '—'}</strong>
+            <small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.total || 0).toFixed(2)} | ${c.tipo_pago}</small><br>
+            <span class="tag ${c.estado === 'pagado' ? 'tag-cerrado' : (c.estado === 'anulada' ? 'tag-perdido' : 'tag-nuevo')}">${(c.estado || '').toUpperCase()}</span>
+            <button class="btn btn-primary" style="margin-top:8px;padding:8px;font-size:0.85em;" onclick="abrirDetalleRecepcion('${c.id}')">Ver detalle</button>
+        `;
         lista.appendChild(div);
     });
 }
