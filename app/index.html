@@ -111,6 +111,7 @@
                     <div class="menu-item" onclick="showScreen('comprasScreen')"><span class="icon">🚚</span>Compras</div>
                     <div class="menu-item" onclick="showScreen('reportesScreen')"><span class="icon">📊</span>Reportes</div>
                     <div class="menu-item" onclick="showScreen('mayorScreen')"><span class="icon">🗂️</span>Mayor Productos</div>
+                    <div class="menu-item" onclick="showScreen('consignacionScreen')"><span class="icon">🔄</span>Consignación</div>
                 </div>
                 <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
             </div>
@@ -243,6 +244,18 @@
      <h3>Reportes</h3>
      <p>Módulo en construcción...</p>
       </div>
+       <!-- CONSIGNACIÓN -->
+    <div id="consignacionScreen" class="hidden">
+        <h3>🔄 Control de Consignación</h3>
+            <div class="card" style="padding:10px;">
+            <label>Filtrar por proveedor:</label>
+            <select id="consigProveedor" onchange="renderConsignacion()">
+            <option value="todos">Todos los proveedores</option>
+        </select>
+        </div>
+        <div class="totales-inv" id="totalesConsig"></div>
+        <div id="consignacionLista"></div>
+    </div>         
   </div>
 </div>
 
@@ -513,6 +526,7 @@
             if (screenId === 'mayorScreen') renderMayor();
             if (screenId === 'facturasScreen') { cargarGestoresFiltroFacturas(); cargarFacturas(); }
             if (screenId === 'cobrosScreen') { document.getElementById('cobrosCont').innerHTML = ''; }
+            if (screenId === 'consignacionScreen') renderConsignacion();
         }
         function goBack() {
             screenHistory.pop();
@@ -791,8 +805,20 @@
             const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{ numero, tipo: 'normal', cliente_id: clienteId || null, cliente_nombre: clienteNombre, gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0], subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa, comision_gestor: comision, estado: 'emitida' }]).select();
             if (facturaError) { alert('Error: ' + facturaError.message); return; }
             const facturaId = facturaData[0].id;
-            const detalle = facturaDetalle.map(i => ({ factura_id: facturaId, producto_id: i.producto_id, cantidad: i.cantidad, precio_unitario: i.precio, subtotal: i.precio * i.cantidad, talla: i.talla }));
-            await db.from('factura_detalle').insert(detalle);
+            const detalle = facturaDetalle.map(i => {
+            const prod = productosCache.find(p => p.id === i.producto_id);
+            return {
+            factura_id: facturaId,
+            producto_id: i.producto_id,
+            cantidad: i.cantidad,
+            precio_unitario: i.precio,
+            subtotal: i.precio * i.cantidad,
+            talla: i.talla,
+            es_consignacion: prod ? (prod.tipo_propiedad === 'consignacion') : false,
+            costo_unitario: prod ? (prod.costo_usd || 0) : 0,
+            proveedor_id: prod ? (prod.proveedor_id || null) : null
+    };
+});            await db.from('factura_detalle').insert(detalle);
             for (const item of facturaDetalle) {
                 if (item.producto_id) {
                     const prod = productosCache.find(p => p.id === item.producto_id);
@@ -908,7 +934,8 @@
             if (!movs || movs.length === 0) { kc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin movimientos.</p>'; return; }
             let html = `<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead><tbody>`;
             movs.forEach(m => { const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES'); const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida'; html += `<tr><td>${fecha}</td><td>${m.tipo || '—'}</td><td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td><td style="font-size:0.8em;">${m.motivo || '—'}</td></tr>`; });
-            html += '</tbody></table>'; kc.innerHTML = html;
+            html += '</tbody></table>'; kc.innerHTML = html; 
+            ${prod.tipo_propiedad === 'consignacion' ? `<p style="margin:8px 0;padding:8px;background:#e8f4fd;border-radius:6px;font-size:0.85em;">🔄 <b>Producto en consignación</b> — Proveedor: ${proveedoresCache.find(p => p.id === prod.proveedor_id)?.nombre || '—'}</p>` : ''}
         }
         function cerrarModalProducto() { document.getElementById('modalProducto').classList.add('hidden'); }
 
@@ -1028,8 +1055,70 @@
             const tasa = getTasaCambio();
             const monto = moneda === 'CUP' ? saldoUSD * tasa : saldoUSD;
             document.getElementById('cobroMonto').value = monto.toFixed(2);
-            document.getElementById('cobroSaldoInfo').innerText = `Saldo pendiente: $${saldoUSD.toFixed(2)} USD (equiv. ${moneda} ${monto.toFixed(2)})`;
-        }
+             document.getElementById('cobroSaldoInfo').innerText = `Saldo pendiente: $${saldoUSD.toFixed(2)} USD (equiv. ${moneda} ${monto.toFixed(2)})`;
+          }
+       async function generarCxPConsignacion(facturaId) {
+            // Verificar si ya se generó
+            const { data: fact } = await db.from('facturas').select('consignacion_cxp_generada, proveedor_id, numero, fecha').eq('id', facturaId).single();
+            if (!fact || fact.consignacion_cxp_generada) return;
+
+            // Obtener detalle de la factura con productos en consignación
+            const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId).eq('es_consignacion', true);
+            if (!detalle || detalle.length === 0) return;
+
+        // Agrupar por proveedor
+        const porProveedor = {};
+        detalle.forEach(d => {
+            if (!d.proveedor_id) return;
+            if (!porProveedor[d.proveedor_id]) porProveedor[d.proveedor_id] = [];
+             porProveedor[d.proveedor_id].push(d);
+        });
+
+            const proveedoresIds = Object.keys(porProveedor);
+            if (proveedoresIds.length === 0) return;
+
+            // Cargar nombres de proveedores
+            const { data: proveedores } = await db.from('proveedores').select('id, nombre').in('id', proveedoresIds);
+            const provMap = {};
+            (proveedores || []).forEach(p => provMap[p.id] = p.nombre);
+
+            for (const provId of proveedoresIds) {
+            const items = porProveedor[provId];
+            const totalCosto = items.reduce((s, i) => s + (parseFloat(i.costo_unitario) || 0) * (parseInt(i.cantidad) || 0), 0);
+            if (totalCosto <= 0) continue;
+
+            const { count } = await db.from('compras').select('*', { count: 'exact', head: true });
+            const numero = `CONS-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
+
+            const { data: compraData, error: compraError } = await db.from('compras').insert([{
+            numero,
+            proveedor_id: provId,
+            proveedor_nombre: provMap[provId] || '—',
+            tipo_pago: 'consignacion',
+            fecha: new Date().toISOString().split('T')[0],
+            total: totalCosto,
+            moneda: 'USD',
+            tasa_cambio: 1,
+            estado: 'pendiente',
+            notas: `CxP automática por venta en consignación de factura ${fact.numero}`
+        }]).select();
+
+        if (compraError) { console.error('Error creando CxP consignación:', compraError); continue; }
+        const compraId = compraData[0].id;
+
+        const detalleCompra = items.map(i => ({
+            compra_id: compraId,
+            producto_id: i.producto_id,
+            cantidad: i.cantidad,
+            costo_unitario: i.costo_unitario,
+            subtotal: (parseFloat(i.costo_unitario) || 0) * (parseInt(i.cantidad) || 0)
+        }));
+        await db.from('compra_detalle').insert(detalleCompra);
+    }
+
+    // Marcar la factura como CxP generada
+    await db.from('facturas').update({ consignacion_cxp_generada: true }).eq('id', facturaId);
+}
         async function abrirCobroDesdeFactura(facturaId, f) {
             if (f.estado === 'pagada') { alert('⛔ Esta factura ya está pagada.'); return; }
             if (f.estado === 'anulada') { alert('⛔ Esta factura está anulada.'); return; }
@@ -1087,6 +1176,7 @@
                 }]);
             if (error) { alert('Error: ' + error.message); return; }
             if (facturaId) await actualizarEstadoFactura(facturaId);
+            if (facturaId) await generarCxPConsignacion(facturaId);
             document.getElementById('modalCobro').classList.add('hidden');
             showToast('Cobro registrado');
             if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
@@ -2108,6 +2198,77 @@ async function confirmarPagoProveedor() {
     showToast('Pago registrado');
     if (!document.getElementById('comprasScreen').classList.contains('hidden')) cargarCxP();
 }
+   // ===== CONSIGNACIÓN =====
+async function renderConsignacion() {
+    const cont = document.getElementById('consignacionLista'); if (!cont) return;
+    cont.innerHTML = 'Cargando...';
+
+    await cargarProveedoresCache();
+    const sel = document.getElementById('consigProveedor');
+    if (sel && sel.options.length <= 1) {
+        proveedoresCache.forEach(p => {
+            const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; sel.appendChild(o);
+        });
+    }
+    const provFiltro = sel ? sel.value : 'todos';
+
+    // Productos en consignación (tipo_propiedad = consignacion)
+    let consignados = productosCache.filter(p => p.tipo_propiedad === 'consignacion' && (p.stock_actual || 0) >= 0);
+    if (provFiltro !== 'todos') consignados = consignados.filter(p => p.proveedor_id === provFiltro);
+
+    // Calcular totales
+    const totalUnidades = consignados.reduce((s, p) => s + (p.stock_actual || 0), 0);
+    const totalCosto = consignados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
+
+    // Buscar CxP generadas por consignación
+    const { data: cxpConsig } = await db.from('compras').select('*').eq('tipo_pago', 'consignacion').eq('estado', 'pendiente');
+    const totalCxP = (cxpConsig || []).reduce((s, c) => s + (parseFloat(c.total) || 0), 0);
+
+    document.getElementById('totalesConsig').innerHTML = `
+        <div><span class="num">${consignados.length}</span><span class="lbl">Productos</span></div>
+        <div><span class="num">${totalUnidades}</span><span class="lbl">Unidades en stock</span></div>
+        <div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>
+        <div><span class="num">$${totalCxP.toFixed(2)}</span><span class="lbl">CxP consignación</span></div>
+    `;
+
+    cont.innerHTML = '';
+    if (consignados.length === 0) {
+        cont.innerHTML = '<p style="text-align:center;color:#999;">No hay productos en consignación.</p>';
+        return;
+    }
+
+    consignados.forEach(p => {
+        const prov = proveedoresCache.find(x => x.id === p.proveedor_id)?.nombre || '—';
+        const div = document.createElement('div');
+        div.className = 'inv-item';
+        div.onclick = (e) => { if (e.target.tagName !== 'BUTTON') abrirFichaProducto(p.id); };
+        div.innerHTML = `
+            <img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'">
+            <div class="inv-info">
+                <h4>${p.nombre}</h4>
+                <small>🔖 ${p.codigo || 's/c'} | 🏭 ${prov}</small>
+                <small>💰 Precio: $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0} | Costo: $${p.costo_usd || 0}</small>
+            </div>
+            <div class="inv-actions">
+                <button class="inv-add" onclick="event.stopPropagation(); abrirFichaProducto('${p.id}')">ℹ️ Recorrido</button>
+            </div>
+        `;
+        cont.appendChild(div);
+    });
+}    
+    async function devolverConsignacion(productoId, cantidad) {
+    const prod = productosCache.find(p => p.id === productoId);
+    if (!prod) return;
+    if ((prod.stock_actual || 0) < cantidad) { alert('Stock insuficiente'); return; }
+    await db.from('productos').update({ stock_actual: (prod.stock_actual || 0) - cantidad }).eq('id', productoId);
+    await db.from('movimientos_inventario').insert([{
+        producto_id: productoId, tipo: 'devolucion_proveedor', cantidad: -cantidad,
+        motivo: `Devolución consignación a ${proveedoresCache.find(p => p.id === prod.proveedor_id)?.nombre || 'proveedor'}`
+    }]);
+    showToast('Devolución registrada');
+    await cargarDatosIniciales();
+    renderConsignacion();
+}    
 
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
