@@ -412,6 +412,7 @@
 <div id="modalProductoMayor" class="modal hidden">
     <div class="modal-content">
         <h3 id="modalProductoTitulo">Nuevo Producto</h3>
+        <p id="ultimoCodigoInfo" style="margin:0 0 10px 0; padding:8px; background:#fff3cd; border-radius:6px; font-size:0.9em; color:#856404;"></p>
         <input type="hidden" id="mpId">
         <label>Código:</label><input type="text" id="mpCodigo" placeholder="Ej: 23006">
         <label>Nombre:</label><input type="text" id="mpNombre">
@@ -1713,6 +1714,23 @@ async function renderMayor() {
 }
 function abrirFormProductoMayor(id) {
     poblarProveedoresSelect('mpProveedor');
+    const selProv = document.getElementById('mpProveedor');
+
+    // Calcular el último código numérico creado
+    const codigosNumericos = productosCache
+        .map(p => parseInt(p.codigo, 10))
+        .filter(n => !isNaN(n));
+    const ultimoCodigo = codigosNumericos.length > 0 ? Math.max(...codigosNumericos) : null;
+
+    const infoEl = document.getElementById('ultimoCodigoInfo');
+    if (infoEl) {
+        if (ultimoCodigo !== null) {
+            infoEl.innerText = `📌 Último código creado: ${ultimoCodigo} (sugerencia siguiente: ${ultimoCodigo + 1})`;
+        } else {
+            infoEl.innerText = '📌 Aún no hay códigos numéricos creados.';
+        }
+    }
+
     if (id) {
         const p = productosCache.find(x => x.id === id); if (!p) return;
         document.getElementById('modalProductoTitulo').innerText = 'Editar Producto';
@@ -1727,6 +1745,14 @@ function abrirFormProductoMayor(id) {
         document.getElementById('mpTipoPropiedad').value = p.tipo_propiedad || 'propio';
         document.getElementById('mpProveedor').value = p.proveedor_id || '';
         document.getElementById('mpActivo').value = p.activo ? 'true' : 'false';
+
+        // Bloquear proveedor si ya tiene uno asignado
+        if (p.proveedor_id) {
+            selProv.disabled = true;
+            selProv.title = 'El proveedor de un producto existente no se puede cambiar';
+        } else {
+            selProv.disabled = false;
+        }
     } else {
         document.getElementById('modalProductoTitulo').innerText = 'Nuevo Producto';
         document.getElementById('mpId').value = '';
@@ -1734,6 +1760,12 @@ function abrirFormProductoMayor(id) {
         document.getElementById('mpTipoPropiedad').value = 'propio';
         document.getElementById('mpProveedor').value = '';
         document.getElementById('mpActivo').value = 'true';
+        selProv.disabled = false;
+
+        // Autocompletar el código con el siguiente sugerido
+        if (ultimoCodigo !== null) {
+            document.getElementById('mpCodigo').value = ultimoCodigo + 1;
+        }
     }
     document.getElementById('modalProductoMayor').classList.remove('hidden');
 }
@@ -1782,11 +1814,34 @@ async function abrirNuevaRecepcion(productoId = null) {
     renderRecDetalle();
     buscarProductosRec();
     document.getElementById('modalRecepcion').classList.remove('hidden');
+
+    // Listener para filtrar productos al cambiar proveedor
+    document.getElementById('recProveedor').onchange = () => {
+        buscarProductosRec();
+    };
 }
 function buscarProductosRec() {
     const q = (document.getElementById('buscarProductoRec').value || '').toLowerCase();
+    const provId = document.getElementById('recProveedor').value;
     const lista = document.getElementById('productosRecLista'); lista.innerHTML = '';
-    productosCache.filter(p => (p.nombre || '').toLowerCase().includes(q) || (p.codigo || '').toLowerCase().includes(q)).forEach(p => {
+
+    if (!provId) {
+        lista.innerHTML = '<p style="color:#999;font-size:0.9em;">Selecciona un proveedor para ver sus productos.</p>';
+        return;
+    }
+
+    const filtrados = productosCache.filter(p => {
+        if (p.proveedor_id !== provId) return false;
+        if (!q) return true;
+        return (p.nombre || '').toLowerCase().includes(q) || (p.codigo || '').toLowerCase().includes(q);
+    });
+
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<p style="color:#999;font-size:0.9em;">Este proveedor no tiene productos en el Mayor. Créalos primero.</p>';
+        return;
+    }
+
+    filtrados.forEach(p => {
         const div = document.createElement('div'); div.className = 'list-item';
         div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
         div.innerHTML = `<span><b>${p.codigo || 's/c'}</b> - ${p.nombre}</span><button class="btn btn-success" style="width:auto;margin:0;padding:6px 10px;font-size:0.8em;" onclick="agregarARec('${p.id}')">+</button>`;
@@ -1795,6 +1850,11 @@ function buscarProductosRec() {
 }
 function agregarARec(productoId) {
     const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
+    const provId = document.getElementById('recProveedor').value;
+    if (prod.proveedor_id !== provId) {
+        alert('⚠️ Este producto pertenece a otro proveedor. No se puede recepcionar con el proveedor seleccionado.');
+        return;
+    }
     const existing = recDetalleActual.find(f => f.producto_id === productoId);
     if (existing) existing.cantidad++;
     else recDetalleActual.push({ producto_id: prod.id, nombre: prod.nombre, codigo: prod.codigo, costo: prod.costo_usd || 0, cantidad: 1 });
@@ -1822,6 +1882,17 @@ function calcularTotalRecepcion() {
 }
 async function guardarRecepcion() {
     if (recDetalleActual.length === 0) { alert('Agrega productos'); return; }
+    const proveedorId = document.getElementById('recProveedor').value;
+    if (!proveedorId) { alert('Selecciona un proveedor'); return; }
+
+    // Validar que todos los productos pertenecen al proveedor
+    for (const item of recDetalleActual) {
+        const prod = productosCache.find(p => p.id === item.producto_id);
+        if (!prod || prod.proveedor_id !== proveedorId) {
+            alert(`⚠️ El producto ${item.nombre} no pertenece al proveedor seleccionado.`);
+            return;
+        }
+    }
     const proveedorId = document.getElementById('recProveedor').value;
     const proveedorNombre = document.getElementById('recProveedor').options[document.getElementById('recProveedor').selectedIndex]?.textContent || '';
     const tipoPago = document.getElementById('recTipoPago').value;
