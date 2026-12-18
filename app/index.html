@@ -210,23 +210,16 @@
         <div class="totales-inv" id="totalesMayor"></div>
         <div id="mayorLista"></div>
     </div>
-     <div id="cobrosScreen" class="hidden">
-                <h3>💰 Cobros</h3>
-                <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
+        <div id="cobrosScreen" class="hidden">
+            <h3>💰 Cobros</h3>
+            <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
                 <button class="btn btn-primary" style="flex:1; margin:0;" onclick="cargarCobrosPendientes()">📋 Pendientes (CxC)</button>
                 <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarHistoricoCobros()">📚 Histórico</button>
                 <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarAnticipos()">⏳ Anticipos</button>
-                </div>
+            </div>
                 <button class="btn btn-success" onclick="abrirNuevoCobro()">➕ Nuevo cobro / Anticipado</button>
-                <div id="cxcFiltroCliente" class="card" style="padding:10px; margin-top:15px;">
-                <label>Filtrar por cliente:</label>
-                <select id="cxcClienteSelect" onchange="cargarCobrosPendientes()">
-                <option value="todos">Todos los clientes</option>
-            </select>
-            </div>          
-            <div class="totales-inv" id="totalesCxC"></div>
-            <div id="cobrosCont"></div>
-        </div>
+                <div id="cobrosCont"></div>
+    </div>
 
 <!-- COMPRAS / RECEPCIÓN -->
     <div id="comprasScreen" class="hidden">
@@ -1214,29 +1207,36 @@ async function cargarCobrosPendientes() {
     const cont = document.getElementById('cobrosCont');
     if (!cont) return;
 
-    // Poblar combobox de clientes si no está
+    // 1. Pintar la estructura dentro de cobrosCont
+    cont.innerHTML = `
+        <div class="card" style="padding:10px;">
+            <label>Filtrar por cliente:</label>
+            <select id="cxcClienteSelect" onchange="cargarCobrosPendientes()">
+                <option value="todos">Todos los clientes</option>
+            </select>
+        </div>
+        <div class="totales-inv" id="totalesCxC"></div>
+        <div id="cxcLista"></div>
+    `;
+
+    // 2. Poblar el combobox de clientes
     const sel = document.getElementById('cxcClienteSelect');
-    if (sel && sel.options.length <= 1) {
-        clientesCache.forEach(c => {
-            const o = document.createElement('option');
-            o.value = c.id;
-            o.textContent = c.nombre;
-            sel.appendChild(o);
-        });
-    }
+    clientesCache.forEach(c => {
+        const o = document.createElement('option'); o.value = c.id; o.textContent = c.nombre; sel.appendChild(o);
+    });
 
-    const clienteFiltro = sel ? sel.value : 'todos';
-    cont.innerHTML = '<p>Cargando...</p>';
+    const clienteFiltro = sel.value;
+    document.getElementById('cxcLista').innerHTML = '<p>Cargando...</p>';
 
-    // Traer facturas pendientes
+    // 3. Traer facturas pendientes
     const { data: facturas } = await db.from('facturas').select('*').in('estado', ['emitida', 'parcial']).order('fecha', { ascending: false });
     if (!facturas || facturas.length === 0) {
         document.getElementById('totalesCxC').innerHTML = '';
-        cont.innerHTML = '<p style="color:#27ae60;">🎉 No hay facturas pendientes de cobro.</p>';
+        document.getElementById('cxcLista').innerHTML = '<p style="color:#27ae60;">🎉 No hay facturas pendientes de cobro.</p>';
         return;
     }
 
-    // Calcular saldos y filtrar por cliente
+    // 4. Calcular saldos y filtrar por cliente
     let registros = [];
     for (const f of facturas) {
         const { data: cobs } = await db.from('cobros').select('monto, moneda, tasa_cambio').eq('factura_id', f.id);
@@ -1252,7 +1252,7 @@ async function cargarCobrosPendientes() {
         registros = registros.filter(r => r.factura.cliente_id === clienteFiltro);
     }
 
-    // Totalizador
+    // 5. Totalizador
     const totalUSD = registros.reduce((s, r) => s + r.saldoUSD, 0);
     const clientesUnicos = new Set(registros.map(r => r.factura.cliente_id || r.factura.cliente_nombre));
     const totalesEl = document.getElementById('totalesCxC');
@@ -1263,12 +1263,7 @@ async function cargarCobrosPendientes() {
         totalesEl.innerHTML = `<div><span class="num">${registros.length}</span><span class="lbl">Facturas (${nombreCli})</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Importe total USD</span></div>`;
     }
 
-    if (registros.length === 0) {
-        cont.innerHTML = '<p style="text-align:center;color:#999;">No hay CxC para este filtro.</p>';
-        return;
-    }
-
-    // Cargar anticipos por cliente
+    // 6. Anticipos por cliente
     const { data: anticipos } = await db.from('cobros').select('*').eq('es_anticipado', true).eq('aplicado', false);
     const anticiposPorCliente = {};
     (anticipos || []).forEach(a => {
@@ -1277,6 +1272,12 @@ async function cargarCobrosPendientes() {
         anticiposPorCliente[a.cliente_id] = (anticiposPorCliente[a.cliente_id] || 0) + montoUSD;
     });
 
+    // 7. Render lista
+    const listaEl = document.getElementById('cxcLista');
+    if (registros.length === 0) {
+        listaEl.innerHTML = '<p style="text-align:center;color:#999;">No hay CxC para este filtro.</p>';
+        return;
+    }
     let html = '';
     registros.forEach(r => {
         const f = r.factura;
@@ -1286,11 +1287,11 @@ async function cargarCobrosPendientes() {
             <strong>${f.numero} — ${f.cliente_nombre || 'CLIENTE TIENDA'}</strong>
             <small>📅 ${f.fecha} | Total: $${r.saldoUSD.toFixed(2)} USD</small><br>
             <b style="color:#e74c3c;">Saldo: $${r.saldoUSD.toFixed(2)} USD</b>
-            ${tieneAnticipo ? `<br><small style="color:#2980b9;">💡 Anticipo disponible: $${anticipo.toFixed(2)} USD</small><br><button class="btn btn-warning" style="margin-top:6px; padding:6px 10px; font-size:0.8em;" onclick="aplicarAnticipo('${f.id}', '${f.cliente_id}', ${r.saldoUSD})">Aplicar anticipo</button>` : ''}
-            <button class="btn btn-success" style="margin-top:8px; padding:8px; font-size:0.85em;" onclick='abrirCobroDesdeFactura("${f.id}", ${JSON.stringify(f).replace(/'/g, "&#39;")})'>💰 Cobrar</button>
+            ${tieneAnticipo ? `<br><small style="color:#2980b9;">💡 Anticipo disponible: $${anticipo.toFixed(2)} USD</small><br><button class="btn btn-warning" style="margin-top:6px;padding:6px 10px;font-size:0.8em;" onclick="aplicarAnticipo('${f.id}', '${f.cliente_id}', ${r.saldoUSD})">Aplicar anticipo</button>` : ''}
+            <button class="btn btn-success" style="margin-top:8px;padding:8px;font-size:0.85em;" onclick='abrirCobroDesdeFactura("${f.id}", ${JSON.stringify(f).replace(/'/g, "&#39;")})'>💰 Cobrar</button>
         </div>`;
     });
-    cont.innerHTML = html;
+    listaEl.innerHTML = html;
 }
 async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
     if (!confirm(`¿Aplicar anticipo a esta factura por hasta $${saldoUSD.toFixed(2)} USD?`)) return;
@@ -1360,7 +1361,7 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
                         </div>
                         <div>
                             <label>Buscar:</label>
-                            <input type="text" id="filtroCobroTexto" oninput="renderListaCobros()" placeholder="Cliente, factura, método...">
+                            <input type="text" id="filtroCobroTexto" oninput="renderListaCobros()" placeholder="Cliente, factura, método, producto...">
                         </div>
                     </div>
                     <div class="row-2">
@@ -1375,45 +1376,81 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
             await cargarCobrosCache();
             await renderListaCobros();
         }
-        async function renderListaCobros() {
-            const lista = document.getElementById('cobrosLista');
-            if (!lista) return;
-            const tipo = document.getElementById('filtroCobroTipo')?.value || 'todos';
-            const q = (document.getElementById('filtroCobroTexto')?.value || '').toLowerCase().trim();
-            const desde = document.getElementById('filtroCobroDesde')?.value;
-            const hasta = document.getElementById('filtroCobroHasta')?.value;
-            let filtrados = cobrosCache.slice();
-            if (tipo === 'factura') filtrados = filtrados.filter(c => !c.es_anticipado);
-            if (tipo === 'anticipado') filtrados = filtrados.filter(c => c.es_anticipado);
-            if (desde) filtrados = filtrados.filter(c => c.fecha >= desde);
-            if (hasta) filtrados = filtrados.filter(c => c.fecha <= hasta);
-            if (q) {
-                filtrados = filtrados.filter(c => {
-                    const numeroFact = c.factura_id ? (facturasNumeroMap[c.factura_id] || '') : '';
-                    return (c.cliente_nombre || '').toLowerCase().includes(q)
-                        || (c.notas || '').toLowerCase().includes(q)
-                        || (c.metodo || '').toLowerCase().includes(q)
-                        || numeroFact.toLowerCase().includes(q);
+async function renderListaCobros() {
+    const lista = document.getElementById('cobrosLista');
+    if (!lista) return;
+    lista.innerHTML = 'Cargando...';
+
+    const tipo = document.getElementById('filtroCobroTipo')?.value || 'todos';
+    const q = (document.getElementById('filtroCobroTexto')?.value || '').toLowerCase().trim();
+    const desde = document.getElementById('filtroCobroDesde')?.value;
+    const hasta = document.getElementById('filtroCobroHasta')?.value;
+
+    let filtrados = cobrosCache.slice();
+
+    if (tipo === 'factura') filtrados = filtrados.filter(c => !c.es_anticipado);
+    if (tipo === 'anticipado') filtrados = filtrados.filter(c => c.es_anticipado);
+    if (desde) filtrados = filtrados.filter(c => c.fecha >= desde);
+    if (hasta) filtrados = filtrados.filter(c => c.fecha <= hasta);
+
+    if (q) {
+        // Buscar por cliente, método, notas, número de factura o producto (código/nombre)
+        const facturasIds = filtrados.map(c => c.factura_id).filter(Boolean);
+        let facturasConProducto = new Set();
+        if (facturasIds.length > 0) {
+            const { data: detalles } = await db.from('factura_detalle').select('factura_id, producto_id').in('factura_id', facturasIds);
+            const prodIds = (detalles || []).map(d => d.producto_id).filter(Boolean);
+            if (prodIds.length > 0) {
+                const { data: prods } = await db.from('productos').select('id, nombre, codigo').in('id', prodIds);
+                const prodMap = {};
+                (prods || []).forEach(p => prodMap[p.id] = p);
+                (detalles || []).forEach(d => {
+                    const p = prodMap[d.producto_id];
+                    if (p && ((p.nombre || '').toLowerCase().includes(q) || (p.codigo || '').toLowerCase().includes(q))) {
+                        facturasConProducto.add(d.factura_id);
+                    }
                 });
             }
-            const totalUSD = filtrados.reduce((s, c) => {
-                const monto = parseFloat(c.monto || 0);
-                return s + (c.moneda === 'CUP' ? monto / (c.tasa_cambio || 970) : monto);
-            }, 0);
-            const totalesEl = document.getElementById('totalesCobros');
-            if (totalesEl) {
-                totalesEl.innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Cobros</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
-            }
-            lista.innerHTML = '';
-            if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay cobros que coincidan.</p>'; return; }
-            filtrados.forEach(c => {
-                const numeroFact = c.factura_id ? (facturasNumeroMap[c.factura_id] || '—') : null;
-                const tipoLabel = c.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${numeroFact || 'Factura'}`;
-                const div = document.createElement('div'); div.className = 'list-item';
-                div.innerHTML = `<strong>${tipoLabel} — ${c.cliente_nombre || 'Cliente desconocido'}</strong><small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</small>${c.notas ? `<br><small>📝 ${c.notas}</small>` : ''}<button class="btn btn-warning" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="editarCobro('${c.id}')">✏️ Editar</button><button class="btn btn-danger" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="eliminarCobro('${c.id}', '${c.factura_id || ''}')">🗑️ Eliminar</button>`;
-                lista.appendChild(div);
-            });
         }
+        filtrados = filtrados.filter(c => {
+            const numeroFact = c.factura_id ? (facturasNumeroMap[c.factura_id] || '') : '';
+            return (c.cliente_nombre || '').toLowerCase().includes(q)
+                || (c.notas || '').toLowerCase().includes(q)
+                || (c.metodo || '').toLowerCase().includes(q)
+                || numeroFact.toLowerCase().includes(q)
+                || (c.factura_id && facturasConProducto.has(c.factura_id));
+        });
+    }
+
+    const totalUSD = filtrados.reduce((s, c) => {
+        const monto = parseFloat(c.monto || 0);
+        return s + (c.moneda === 'CUP' ? monto / (c.tasa_cambio || 970) : monto);
+    }, 0);
+
+    const totalesEl = document.getElementById('totalesCobros');
+    if (totalesEl) {
+        totalesEl.innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Cobros</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
+    }
+
+    lista.innerHTML = '';
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<p style="text-align:center;color:#999;">No hay cobros que coincidan.</p>';
+        return;
+    }
+    filtrados.forEach(c => {
+        const numeroFact = c.factura_id ? (facturasNumeroMap[c.factura_id] || '—') : null;
+        const tipoLabel = c.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${numeroFact || 'Factura'}`;
+        const div = document.createElement('div'); div.className = 'list-item';
+        div.innerHTML = `
+            <strong>${tipoLabel} — ${c.cliente_nombre || 'Cliente desconocido'}</strong>
+            <small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</small>
+            ${c.notas ? `<br><small>📝 ${c.notas}</small>` : ''}
+            <button class="btn btn-warning" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="editarCobro('${c.id}')">✏️ Editar</button>
+            <button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarCobro('${c.id}', '${c.factura_id || ''}')">🗑️ Eliminar</button>
+        `;
+        lista.appendChild(div);
+    });
+}
         function limpiarFiltrosCobros() {
             document.getElementById('filtroCobroTexto').value = '';
             document.getElementById('filtroCobroDesde').value = '';
