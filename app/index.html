@@ -934,11 +934,15 @@
             if (!movs || movs.length === 0) { kc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin movimientos.</p>'; return; }
             let html = `<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead><tbody>`;
             movs.forEach(m => { const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES'); const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida'; html += `<tr><td>${fecha}</td><td>${m.tipo || '—'}</td><td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td><td style="font-size:0.8em;">${m.motivo || '—'}</td></tr>`; });
-            html += '</tbody></table>'; kc.innerHTML = html; 
-            ${prod.tipo_propiedad === 'consignacion' ? `<p style="margin:8px 0;padding:8px;background:#e8f4fd;border-radius:6px;font-size:0.85em;">🔄 <b>Producto en consignación</b> — Proveedor: ${proveedoresCache.find(p => p.id === prod.proveedor_id)?.nombre || '—'}</p>` : ''}
+            html += '</tbody></table>';
+            if (prod.tipo_propiedad === 'consignacion') {
+                const provNombre = proveedoresCache.find(p => p.id === prod.proveedor_id)?.nombre || '—';
+                html += `<p style="margin:8px 0;padding:8px;background:#e8f4fd;border-radius:6px;font-size:0.85em;">🔄 <b>Producto en consignación</b> — Proveedor: ${provNombre}</p>`;
+            }
+            kc.innerHTML = html;
         }
         function cerrarModalProducto() { document.getElementById('modalProducto').classList.add('hidden'); }
-
+        
         // FACTURAS HISTÓRICO
         async function cargarGestoresFiltroFacturas() {
             const sel = document.getElementById('filtroFacturaGestor');
