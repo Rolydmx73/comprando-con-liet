@@ -1113,7 +1113,7 @@
             const totalCosto = items.reduce((s, i) => s + (parseFloat(i.costo_unitario) || 0) * (parseInt(i.cantidad) || 0), 0);
             if (totalCosto <= 0) continue;
 
-            const { count } = await db.from('compras').select('*', { count: 'exact', head: true });
+            const { count } = await db.from('compras').select('*', { count: 'exact', head: true }).like('numero', 'CONS-%');
             const numero = `CONS-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
 
             const { data: compraData, error: compraError } = await db.from('compras').insert([{
@@ -1741,7 +1741,7 @@ async function guardarRecepcion() {
     const tasa = parseFloat(document.getElementById('recTasa').value) || getTasaCambio();
     let total = recDetalleActual.reduce((s, i) => s + i.costo * i.cantidad, 0);
     const totalRec = moneda === 'CUP' ? total * tasa : total;
-    const { count } = await db.from('compras').select('*', { count: 'exact', head: true });
+    const { count } = await db.from('compras').select('*', { count: 'exact', head: true }).like('numero', 'COMP-%');
     const numero = `COMP-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
     const estado = tipoPago === 'contado' ? 'recibido' : 'pendiente';
     const { data: compraData, error: compraError } = await db.from('compras').insert([{ numero, proveedor_id: proveedorId || null, proveedor_nombre: proveedorNombre, tipo_pago: tipoPago, fecha: new Date().toISOString().split('T')[0], total: totalRec, moneda, tasa_cambio: tasa, estado, notas: document.getElementById('recNotas').value }]).select();
@@ -1796,7 +1796,7 @@ async function cargarRecepciones() {
         <div class="totales-inv" id="totalesRec"></div>
         <div id="recLista"></div>
     `;
-    const { data } = await db.from('compras').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+    const { data } = await db.from('compras').select('*').like('numero', 'COMP-%').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
     comprasCache = data || [];
     await renderListaRecepciones();
 }
