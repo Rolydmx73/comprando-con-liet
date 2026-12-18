@@ -999,7 +999,7 @@
         }
         async function abrirDetalleFactura(facturaId) {
             const f = facturasCache.find(x => x.id === facturaId); if (!f) return;
-            const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+            const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId).eq('es_consignacion', true);
             let detalleHTML = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>';
             for (const d of (detalle || [])) {
                 let prodInfo = '';
@@ -1063,7 +1063,7 @@
           }
        async function generarCxPConsignacion(facturaId) {
             // Verificar si ya se generó
-            const { data: fact } = await db.from('facturas').select('consignacion_cxp_generada, proveedor_id, numero, fecha').eq('id', facturaId).single();
+            const { data: fact } = await db.from('facturas').select('consignacion_cxp_generada, numero, fecha').eq('id', facturaId).single();
             if (!fact || fact.consignacion_cxp_generada) return;
 
             // Obtener detalle de la factura con productos en consignación
