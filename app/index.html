@@ -112,6 +112,7 @@
                     <div class="menu-item" onclick="showScreen('reportesScreen')"><span class="icon">📊</span>Reportes</div>
                     <div class="menu-item" onclick="showScreen('mayorScreen')"><span class="icon">🗂️</span>Mayor Productos</div>
                     <div class="menu-item" onclick="showScreen('consignacionScreen')"><span class="icon">🔄</span>Consignación</div>
+                    <div class="menu-item" onclick="showScreen('estadoConsigScreen')"><span class="icon">📊</span>Estado Consig.</div>
                 </div>
                 <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
             </div>
@@ -255,7 +256,27 @@
         </div>
         <div class="totales-inv" id="totalesConsig"></div>
         <div id="consignacionLista"></div>
-    </div>         
+    </div> 
+       <!-- ESTADO DE CONSIGNACIÓN POR PRODUCTO -->
+<div id="estadoConsigScreen" class="hidden">
+    <h3>📊 Estado de Consignación</h3>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Proveedor:</label>
+                <select id="estadoConsigProveedor" onchange="renderEstadoConsignacion()">
+                    <option value="todos">Todos</option>
+                </select>
+            </div>
+            <div>
+                <label>Buscar producto:</label>
+                <input type="text" id="buscarEstadoConsig" oninput="renderEstadoConsignacion()" placeholder="Código o nombre...">
+            </div>
+        </div>
+    </div>
+    <div class="totales-inv" id="totalesEstadoConsig"></div>
+    <div id="estadoConsigLista"></div>
+</div>     
   </div>
 </div>
 
@@ -527,6 +548,7 @@
             if (screenId === 'facturasScreen') { cargarGestoresFiltroFacturas(); cargarFacturas(); }
             if (screenId === 'cobrosScreen') { document.getElementById('cobrosCont').innerHTML = ''; }
             if (screenId === 'consignacionScreen') renderConsignacion();
+            if (screenId === 'estadoConsigScreen') renderEstadoConsignacion();
         }
         function goBack() {
             screenHistory.pop();
@@ -1095,17 +1117,19 @@
             const numero = `CONS-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
 
             const { data: compraData, error: compraError } = await db.from('compras').insert([{
-            numero,
-            proveedor_id: provId,
-            proveedor_nombre: provMap[provId] || '—',
-            tipo_pago: 'consignacion',
-            fecha: new Date().toISOString().split('T')[0],
-            total: totalCosto,
-            moneda: 'USD',
-            tasa_cambio: 1,
-            estado: 'pendiente',
-            notas: `CxP automática por venta en consignación de factura ${fact.numero}`
-        }]).select();
+                numero,
+                proveedor_id: provId,
+                proveedor_nombre: provMap[provId] || '—',
+                tipo_pago: 'consignacion',
+                fecha: new Date().toISOString().split('T')[0],
+                total: totalCosto,
+                moneda: 'USD',
+                tasa_cambio: 1,
+                estado: 'pendiente',
+                notas: `CxP automática por venta en consignación de factura ${fact.numero}`,
+                factura_origen_id: facturaId,
+                es_cxp_consignacion: true
+            }]).select();
 
         if (compraError) { console.error('Error creando CxP consignación:', compraError); continue; }
         const compraId = compraData[0].id;
@@ -2272,7 +2296,105 @@ async function renderConsignacion() {
     showToast('Devolución registrada');
     await cargarDatosIniciales();
     renderConsignacion();
-}    
+} 
+        // ===== ESTADO DE CONSIGNACIÓN POR PRODUCTO =====
+async function renderEstadoConsignacion() {
+    const cont = document.getElementById('estadoConsigLista'); if (!cont) return;
+    cont.innerHTML = 'Cargando...';
+
+    await cargarProveedoresCache();
+    const sel = document.getElementById('estadoConsigProveedor');
+    if (sel && sel.options.length <= 1) {
+        proveedoresCache.forEach(p => {
+            const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; sel.appendChild(o);
+        });
+    }
+    const provFiltro = sel ? sel.value : 'todos';
+    const q = (document.getElementById('buscarEstadoConsig')?.value || '').toLowerCase();
+
+    // Productos en consignación
+    let consignados = productosCache.filter(p => p.tipo_propiedad === 'consignacion');
+    if (provFiltro !== 'todos') consignados = consignados.filter(p => p.proveedor_id === provFiltro);
+    if (q) consignados = consignados.filter(p => (p.codigo || '').toLowerCase().includes(q) || (p.nombre || '').toLowerCase().includes(q));
+
+    // Totales generales
+    let totRecibido = 0, totVendido = 0, totCobrado = 0, totPagado = 0, totStock = 0, totPorPagar = 0;
+    const detalleHTML = [];
+
+    for (const prod of consignados) {
+        // 1. Recibido: movimientos de entrada_compra (consignación)
+        const { data: movsEntrada } = await db.from('movimientos_inventario')
+            .select('cantidad').eq('producto_id', prod.id).eq('tipo', 'entrada_compra');
+        const recibido = (movsEntrada || []).reduce((s, m) => s + Math.abs(m.cantidad || 0), 0);
+
+        // 2. Devuelto: movimientos devolucion_proveedor
+        const { data: movsDev } = await db.from('movimientos_inventario')
+            .select('cantidad').eq('producto_id', prod.id).eq('tipo', 'devolucion_proveedor');
+        const devuelto = (movsDev || []).reduce((s, m) => s + Math.abs(m.cantidad || 0), 0);
+
+        // 3. Vendido: factura_detalle con es_consignacion = true
+        const { data: vendidos } = await db.from('factura_detalle')
+            .select('cantidad, precio_unitario, costo_unitario, factura_id').eq('producto_id', prod.id).eq('es_consignacion', true);
+        const vendidoCant = (vendidos || []).reduce((s, v) => s + (v.cantidad || 0), 0);
+        const vendidoCosto = (vendidos || []).reduce((s, v) => s + (v.cantidad || 0) * (parseFloat(v.costo_unitario) || 0), 0);
+        const vendidoVenta = (vendidos || []).reduce((s, v) => s + (v.cantidad || 0) * (parseFloat(v.precio_unitario) || 0), 0);
+
+        // 4. Cobrado: para cada factura, ver cuánto se cobró proporcionalmente
+        let cobradoCant = 0, cobradoVenta = 0;
+        const facturasUnicas = [...new Set((vendidos || []).map(v => v.factura_id))];
+        for (const facturaId of facturasUnicas) {
+            const { data: fact } = await db.from('facturas').select('total, moneda, tasa_cambio').eq('id', facturaId).single();
+            const { data: cobs } = await db.from('cobros').select('monto, moneda, tasa_cambio').eq('factura_id', facturaId);
+            let pagadoUSD = 0; (cobs || []).forEach(c => { pagadoUSD += c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto; });
+            const totalUSD = fact?.moneda === 'CUP' ? fact.total / (fact.tasa_cambio || 970) : (fact?.total || 0);
+            const proporcion = totalUSD > 0 ? Math.min(pagadoUSD / totalUSD, 1) : 0;
+            const itemsFact = (vendidos || []).filter(v => v.factura_id === facturaId);
+            const cantFact = itemsFact.reduce((s, v) => s + (v.cantidad || 0), 0);
+            const ventaFact = itemsFact.reduce((s, v) => s + (v.cantidad || 0) * (parseFloat(v.precio_unitario) || 0), 0);
+            cobradoCant += cantFact * proporcion;
+            cobradoVenta += ventaFact * proporcion;
+        }
+
+        // 5. Pagado al proveedor: pagos en compras de consignación
+        const { data: cxpConsig } = await db.from('compras').select('id').eq('tipo_pago', 'consignacion').eq('proveedor_id', prod.proveedor_id);
+        let pagado = 0;
+        for (const c of (cxpConsig || [])) {
+            const { data: pagos } = await db.from('pagos_proveedor').select('monto, moneda, tasa_cambio').eq('compra_id', c.id);
+            (pagos || []).forEach(p => { pagado += p.moneda === 'CUP' ? p.monto / (p.tasa_cambio || 970) : p.monto; });
+        }
+
+        // 6. Por pagar: costo de lo vendido y cobrado - pagado
+        const costoVendidoCobrado = vendidoCosto * (vendidoCant > 0 ? cobradoCant / vendidoCant : 0);
+        const porPagar = Math.max(costoVendidoCobrado - pagado, 0);
+
+        totRecibido += recibido;
+        totVendido += vendidoCant;
+        totCobrado += cobradoCant;
+        totPagado += pagado;
+        totStock += (prod.stock_actual || 0);
+        totPorPagar += porPagar;
+
+        const provNombre = proveedoresCache.find(x => x.id === prod.proveedor_id)?.nombre || '—';
+        detalleHTML.push(`
+            <div class="list-item">
+                <strong>${prod.codigo || 's/c'} — ${prod.nombre}</strong>
+                <small>🏭 ${provNombre} | 📦 Stock: ${prod.stock_actual || 0}</small><br>
+                <small>📥 Recibido: ${recibido} | 🛒 Vendido: ${vendidoCant} | 💰 Cobrado: ${cobradoCant.toFixed(1)}</small><br>
+                <small>💸 Pagado: $${pagado.toFixed(2)} | 🔴 Por pagar: $${porPagar.toFixed(2)} | ↩️ Devuelto: ${devuelto}</small><br>
+                <small>💵 Venta: $${vendidoVenta.toFixed(2)} | 🏷️ Costo: $${vendidoCosto.toFixed(2)}</small>
+            </div>
+        `);
+    }
+
+    document.getElementById('totalesEstadoConsig').innerHTML = `
+        <div><span class="num">${totRecibido}</span><span class="lbl">Recibidas</span></div>
+        <div><span class="num">${totVendido}</span><span class="lbl">Vendidas</span></div>
+        <div><span class="num">$${totPagado.toFixed(2)}</span><span class="lbl">Pagado USD</span></div>
+        <div><span class="num">$${totPorPagar.toFixed(2)}</span><span class="lbl">Por pagar USD</span></div>
+    `;
+
+    cont.innerHTML = detalleHTML.length > 0 ? detalleHTML.join('') : '<p style="text-align:center;color:#999;">No hay productos en consignación.</p>';
+}
 
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
