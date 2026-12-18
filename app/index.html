@@ -2375,12 +2375,22 @@ async function renderEstadoConsignacion() {
             .select('cantidad').eq('producto_id', prod.id).eq('tipo', 'devolucion_proveedor');
         const devuelto = (movsDev || []).reduce((s, m) => s + Math.abs(m.cantidad || 0), 0);
 
-        // 3. Vendido: factura_detalle con es_consignacion = true
-        const { data: vendidos } = await db.from('factura_detalle')
-            .select('cantidad, precio_unitario, costo_unitario, factura_id').eq('producto_id', prod.id).eq('es_consignacion', true);
-        const vendidoCant = (vendidos || []).reduce((s, v) => s + (v.cantidad || 0), 0);
-        const vendidoCosto = (vendidos || []).reduce((s, v) => s + (v.cantidad || 0) * (parseFloat(v.costo_unitario) || 0), 0);
-        const vendidoVenta = (vendidos || []).reduce((s, v) => s + (v.cantidad || 0) * (parseFloat(v.precio_unitario) || 0), 0);
+        // 3. Vendido: factura_detalle con es_consignacion = true, excluyendo facturas anuladas
+        const { data: vendidosRaw } = await db.from('factura_detalle')
+        .select('cantidad, precio_unitario, costo_unitario, factura_id')
+        .eq('producto_id', prod.id).eq('es_consignacion', true);
+
+        // Filtrar los que pertenecen a facturas no anuladas
+        const facturasIdsVendidos = [...new Set((vendidosRaw || []).map(v => v.factura_id))];
+        let facturasAnuladas = new Set();
+        if (facturasIdsVendidos.length > 0) {
+        const { data: facts } = await db.from('facturas').select('id, estado').in('id', facturasIdsVendidos);
+        (facts || []).forEach(f => { if (f.estado === 'anulada') facturasAnuladas.add(f.id); });
+        }
+        const vendidos = (vendidosRaw || []).filter(v => !facturasAnuladas.has(v.factura_id));
+        const vendidoCant = vendidos.reduce((s, v) => s + (v.cantidad || 0), 0);
+        const vendidoCosto = vendidos.reduce((s, v) => s + (v.cantidad || 0) * (parseFloat(v.costo_unitario) || 0), 0);
+        const vendidoVenta = vendidos.reduce((s, v) => s + (v.cantidad || 0) * (parseFloat(v.precio_unitario) || 0), 0);
 
         // 4. Cobrado: para cada factura, ver cuánto se cobró proporcionalmente
         let cobradoCant = 0, cobradoVenta = 0;
