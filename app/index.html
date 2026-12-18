@@ -181,16 +181,35 @@
                 <div id="facturasLista"></div>
             </div>
 
-        <div id="inventarioScreen" class="hidden">
-            <h3>📦 Inventario</h3>
-            <div class="totales-inv" id="totalesInv"></div>
-            <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-weight:normal;">
-            <input type="checkbox" id="chkOcultarStockCero" onchange="renderInventario()" style="width:auto;">
-                Ocultar productos con stock 0
-            </label>
-            <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
-            <div id="inventarioLista"></div>
+<div id="inventarioScreen" class="hidden">
+    <h3>📦 Inventario</h3>
+    <div class="totales-inv" id="totalesInv"></div>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Proveedor:</label>
+                <select id="filtroInvProveedor" onchange="renderInventario()">
+                    <option value="todos">Todos</option>
+                </select>
+            </div>
+            <div>
+                <label>Tipo:</label>
+                <select id="filtroInvTipo" onchange="renderInventario()">
+                    <option value="todos">Todos</option>
+                    <option value="propio">Propio</option>
+                    <option value="consignacion">Consignación</option>
+                </select>
+            </div>
         </div>
+        <label style="display:flex; align-items:center; gap:8px; margin-bottom:10px; font-weight:normal;">
+            <input type="checkbox" id="chkOcultarStockCero" onchange="renderInventario()" style="width:auto;">
+            Ocultar productos con stock 0
+        </label>
+        <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
+    </div>
+    <div id="inventarioLista"></div>
+</div>
+            
     <!-- MAYOR DE PRODUCTOS -->
     <div id="mayorScreen" class="hidden">
         <h3>🗂️ Mayor de Productos</h3>
@@ -868,29 +887,60 @@
 }
         }
 
-        function renderInventario() {
-            const q = (document.getElementById('buscarInv').value || '').toLowerCase();
-            const lista = document.getElementById('inventarioLista');
-            const ocultarCero = document.getElementById('chkOcultarStockCero')?.checked || false;
-            const filtrados = productosCache.filter(p => {
-            const coincide = (p.nombre && p.nombre.toLowerCase().includes(q)) || (p.codigo && p.codigo.toLowerCase().includes(q)) || (p.descripcion && p.descripcion.toLowerCase().includes(q));
-                if (!coincide) return false;
-                if (ocultarCero && (p.stock_actual || 0) <= 0) return false;
-            return true;
-});         const totalProductos = filtrados.length;
-            const totalUnidades = filtrados.reduce((s, p) => s + (p.stock_actual || 0), 0);
-            const totalCosto = filtrados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
-            document.getElementById('totalesInv').innerHTML = `<div><span class="num">${totalProductos}</span><span class="lbl">Productos</span></div><div><span class="num">${totalUnidades}</span><span class="lbl">Unidades</span></div><div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>`;
-            lista.innerHTML = '';
-            if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay productos que coincidan.</p>'; renderCarritoBar(); return; }
-            filtrados.forEach(p => {
-                const div = document.createElement('div'); div.className = 'inv-item';
-                div.onclick = (e) => { if (e.target.tagName !== 'BUTTON') abrirFichaProducto(p.id); };
-                div.innerHTML = `<img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'"><div class="inv-info"><h4>${p.nombre}</h4><small>🔖 ${p.codigo || 's/c'} | 🏷️ ${p.tipo_propiedad || 'propio'}</small><small>💰 $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0}</small></div><div class="inv-actions"><button class="inv-add" onclick="event.stopPropagation(); agregarAlCarrito('${p.id}')">+ Carrito</button><button class="inv-info-btn" onclick="event.stopPropagation(); abrirFichaProducto('${p.id}')">ℹ️ Ficha</button></div>`;
-                lista.appendChild(div);
-            });
-            renderCarritoBar();
-        }
+async function renderInventario() {
+    await cargarProveedoresCache();
+    const selProv = document.getElementById('filtroInvProveedor');
+    if (selProv && selProv.options.length <= 1) {
+        proveedoresCache.forEach(p => {
+            const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; selProv.appendChild(o);
+        });
+    }
+
+    const q = (document.getElementById('buscarInv').value || '').toLowerCase();
+    const provFiltro = selProv ? selProv.value : 'todos';
+    const tipoFiltro = document.getElementById('filtroInvTipo')?.value || 'todos';
+    const ocultarCero = document.getElementById('chkOcultarStockCero')?.checked || false;
+
+    let filtrados = productosCache.filter(p => {
+        const coincide = (p.nombre && p.nombre.toLowerCase().includes(q)) || (p.codigo && p.codigo.toLowerCase().includes(q)) || (p.descripcion && p.descripcion.toLowerCase().includes(q));
+        if (!coincide) return false;
+        if (ocultarCero && (p.stock_actual || 0) <= 0) return false;
+        if (provFiltro !== 'todos' && p.proveedor_id !== provFiltro) return false;
+        if (tipoFiltro !== 'todos' && p.tipo_propiedad !== tipoFiltro) return false;
+        return true;
+    });
+
+    const totalProductos = filtrados.length;
+    const totalUnidades = filtrados.reduce((s, p) => s + (p.stock_actual || 0), 0);
+    const totalCosto = filtrados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
+    document.getElementById('totalesInv').innerHTML = `<div><span class="num">${totalProductos}</span><span class="lbl">Productos</span></div><div><span class="num">${totalUnidades}</span><span class="lbl">Unidades</span></div><div><span class="num">$${totalCosto.toFixed(2)}</span><span class="lbl">Valor costo USD</span></div>`;
+
+    const lista = document.getElementById('inventarioLista');
+    lista.innerHTML = '';
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<p style="text-align:center;color:#999;">No hay productos que coincidan.</p>';
+        renderCarritoBar();
+        return;
+    }
+    filtrados.forEach(p => {
+        const div = document.createElement('div'); div.className = 'inv-item';
+        div.onclick = (e) => { if (e.target.tagName !== 'BUTTON') abrirFichaProducto(p.id); };
+        div.innerHTML = `
+            <img src="${p.imagen_url}" onerror="this.src='https://via.placeholder.com/70x90?text=Sin+Imagen'">
+            <div class="inv-info">
+                <h4>${p.nombre}</h4>
+                <small>🔖 ${p.codigo || 's/c'} | 🏷️ ${p.tipo_propiedad || 'propio'} | 🏭 ${proveedoresCache.find(x=>x.id===p.proveedor_id)?.nombre || '—'}</small>
+                <small>💰 $${p.precio_usd} | 📦 Stock: ${p.stock_actual || 0}</small>
+            </div>
+            <div class="inv-actions">
+                <button class="inv-add" onclick="event.stopPropagation(); agregarAlCarrito('${p.id}')">+ Carrito</button>
+                <button class="inv-info-btn" onclick="event.stopPropagation(); abrirFichaProducto('${p.id}')">ℹ️ Ficha</button>
+            </div>
+        `;
+        lista.appendChild(div);
+    });
+    renderCarritoBar();
+}
         function agregarAlCarrito(productoId) {
             const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
             if ((prod.stock_actual || 0) <= 0) { showToast('⚠️ Sin stock'); return; }
@@ -1781,7 +1831,7 @@ async function guardarRecepcion() {
     const totalRec = moneda === 'CUP' ? total * tasa : total;
     const { count } = await db.from('compras').select('*', { count: 'exact', head: true }).like('numero', 'COMP-%');
     const numero = `COMP-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
-    const estado = tipoPago === 'contado' ? 'recibido' : 'pendiente';
+    const estado = tipoPago === 'credito' ? 'pendiente' : 'recibido';
     const { data: compraData, error: compraError } = await db.from('compras').insert([{ numero, proveedor_id: proveedorId || null, proveedor_nombre: proveedorNombre, tipo_pago: tipoPago, fecha: new Date().toISOString().split('T')[0], total: totalRec, moneda, tasa_cambio: tasa, estado, notas: document.getElementById('recNotas').value }]).select();
     if (compraError) { alert('Error: ' + compraError.message); return; }
     const compraId = compraData[0].id;
@@ -1798,6 +1848,25 @@ async function guardarRecepcion() {
             }
         }
     }
+
+    // Si es contado, registrar pago automático
+if (tipoPago === 'contado') {
+    await db.from('pagos_proveedor').insert([{
+        compra_id: compraId,
+        monto: totalRec,
+        moneda: moneda,
+        tasa_cambio: tasa,
+        metodo: 'efectivo',
+        fecha: new Date().toISOString().split('T')[0],
+        notas: `Pago automático por recepción ${numero} (contado)`,
+        es_anticipado: false,
+        aplicado: false,
+        proveedor_id: proveedorId || null,
+        proveedor_nombre: proveedorNombre || null
+    }]);
+    await db.from('compras').update({ estado: 'pagado' }).eq('id', compraId);
+}
+    
     showToast('Recepción guardada: ' + numero);
     recDetalleActual = []; renderRecDetalle();
     document.getElementById('modalRecepcion').classList.add('hidden');
@@ -1969,7 +2038,7 @@ async function cargarCxP() {
     proveedoresCache.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; sel.appendChild(o); });
 
     // Cache de compras pendientes y pagos anticipados
-    const { data: compras } = await db.from('compras').select('*').in('estado', ['pendiente', 'parcial']).order('fecha', { ascending: false });
+    const { data: compras } = await db.from('compras').select('*') .in('estado', ['pendiente', 'parcial']) .or('tipo_pago.neq.consignacion,es_cxp_consignacion.eq.true') .order('fecha', { ascending: false });
     window._cxComprasCache = compras || [];
     const { data: anticipos } = await db.from('pagos_proveedor').select('*').eq('es_anticipado', true).eq('aplicado', false);
     window._anticiposProvCache = anticipos || [];
@@ -2142,7 +2211,7 @@ async function cargarHistoricoPagos() {
                 </div>
                 <div>
                     <label>Buscar:</label>
-                    <input type="text" id="filtroPagoTexto" oninput="renderListaPagos()" placeholder="Proveedor, factura...">
+                    <input type="text" id="filtroPagoTexto" oninput="renderListaPagos()" placeholder="Proveedor, IR, producto...">
                 </div>
             </div>
             <div class="row-2">
@@ -2160,23 +2229,52 @@ async function cargarHistoricoPagos() {
 
 async function renderListaPagos() {
     const lista = document.getElementById('pagosLista'); if (!lista) return;
+    lista.innerHTML = 'Cargando...';
+
     const tipo = document.getElementById('filtroPagoTipo')?.value || 'todos';
-    const q = (document.getElementById('filtroPagoTexto')?.value || '').toLowerCase();
+    const q = (document.getElementById('filtroPagoTexto')?.value || '').toLowerCase().trim();
     const desde = document.getElementById('filtroPagoDesde')?.value;
     const hasta = document.getElementById('filtroPagoHasta')?.value;
+
     let filtrados = pagosProveedorCache.slice();
     if (tipo === 'compra') filtrados = filtrados.filter(p => !p.es_anticipado);
     if (tipo === 'anticipado') filtrados = filtrados.filter(p => p.es_anticipado);
     if (desde) filtrados = filtrados.filter(p => p.fecha >= desde);
     if (hasta) filtrados = filtrados.filter(p => p.fecha <= hasta);
-    if (q) filtrados = filtrados.filter(p => {
-        const num = p.compra_id ? (comprasProvNumeroMap[p.compra_id] || '') : '';
-        return (p.proveedor_nombre || '').toLowerCase().includes(q) || (p.notas || '').toLowerCase().includes(q) || (p.metodo || '').toLowerCase().includes(q) || num.toLowerCase().includes(q);
-    });
+
+    if (q) {
+        // Buscar por proveedor, método, notas, número de IR o producto en el detalle
+        const comprasIds = filtrados.map(p => p.compra_id).filter(Boolean);
+        let comprasConProducto = new Set();
+        if (comprasIds.length > 0) {
+            const { data: detalles } = await db.from('compra_detalle').select('compra_id, producto_id').in('compra_id', comprasIds);
+            const prodIds = (detalles || []).map(d => d.producto_id).filter(Boolean);
+            if (prodIds.length > 0) {
+                const { data: prods } = await db.from('productos').select('id, nombre, codigo').in('id', prodIds);
+                const prodMap = {};
+                (prods || []).forEach(p => prodMap[p.id] = p);
+                (detalles || []).forEach(d => {
+                    const p = prodMap[d.producto_id];
+                    if (p && ((p.nombre || '').toLowerCase().includes(q) || (p.codigo || '').toLowerCase().includes(q))) {
+                        comprasConProducto.add(d.compra_id);
+                    }
+                });
+            }
+        }
+        filtrados = filtrados.filter(p => {
+            const num = p.compra_id ? (comprasProvNumeroMap[p.compra_id] || '') : '';
+            return (p.proveedor_nombre || '').toLowerCase().includes(q)
+                || (p.notas || '').toLowerCase().includes(q)
+                || (p.metodo || '').toLowerCase().includes(q)
+                || num.toLowerCase().includes(q)
+                || (p.compra_id && comprasConProducto.has(p.compra_id));
+        });
+    }
+
     const totalUSD = filtrados.reduce((s, p) => { const m = parseFloat(p.monto || 0); return s + (p.moneda === 'CUP' ? m / (p.tasa_cambio || 970) : m); }, 0);
     document.getElementById('totalesPagos').innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Pagos</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
     lista.innerHTML = '';
-    if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay pagos.</p>'; return; }
+    if (filtrados.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay pagos que coincidan.</p>'; return; }
     filtrados.forEach(p => {
         const num = p.compra_id ? (comprasProvNumeroMap[p.compra_id] || '—') : null;
         const tipoLabel = p.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${num || 'Compra'}`;
