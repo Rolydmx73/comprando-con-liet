@@ -2939,7 +2939,8 @@ document.addEventListener('click', (e) => {
         
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-        async function cargarTasaCambio() { const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1); if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup); }
+        async function cargarTasaCambio() { const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1); 
+        if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup); }
         cargarTasaCambio();
     </script>
 </body>
