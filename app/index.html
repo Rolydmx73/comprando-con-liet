@@ -144,12 +144,20 @@
                         <input type="number" id="facturaTasa" step="0.01" onchange="calcularTotalFactura()">
                     </div>
                 </div>
-                <label>Cliente:</label>
-                <select id="facturaCliente" onchange="onClienteChange()"></select>
-                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalClientes()">👥 Gestionar clientes</button>
-                <label>Gestor:</label>
-                <select id="facturaGestor"></select>
-                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestores()">🎯 Gestionar gestores</button>
+<label>Cliente:</label>
+<div style="position:relative;">
+    <input type="text" id="facturaClienteInput" placeholder="🔍 Escribe para buscar cliente..." oninput="filtrarClientesFactura()" onfocus="mostrarListaClientesFactura()" autocomplete="off">
+    <input type="hidden" id="facturaCliente" value="">
+    <div id="facturaClienteLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+</div>
+<button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalClientes()">👥 Gestionar clientes</button>
+<label>Gestor:</label>
+<div style="position:relative;">
+    <input type="text" id="facturaGestorInput" placeholder="🔍 Escribe para buscar gestor..." oninput="filtrarGestoresFactura()" onfocus="mostrarListaGestoresFactura()" autocomplete="off">
+    <input type="hidden" id="facturaGestor" value="">
+    <div id="facturaGestorLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+</div>
+<button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestores()">🎯 Gestionar gestores</button>
                 <label>Nota (opcional):</label><textarea id="facturaNota" rows="2" placeholder="Nota para esta factura..."></textarea>
                 <button class="btn btn-success" onclick="guardarFactura(false)">Guardar Factura</button>
                 <button class="btn btn-primary" onclick="guardarFactura(true)">Guardar y Cobrar</button>
@@ -590,27 +598,37 @@
             renderCarritoBar();
         }
 
-        async function cargarCombos() {
-            const selCli = document.getElementById('facturaCliente'); selCli.innerHTML = '';
-            clientesCache.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.nombre; selCli.appendChild(o); });
-            const selGes = document.getElementById('facturaGestor'); selGes.innerHTML = '<option value="">-- Sin gestor --</option>';
-            gestoresCache.forEach(g => { const o = document.createElement('option'); o.value = g.codigo; o.textContent = `${g.nombre} (${g.codigo})`; selGes.appendChild(o); });
-            const tasaInput = document.getElementById('facturaTasa'); if (!tasaInput.value) tasaInput.value = getTasaCambio();
-            calcularTotalFactura();
+async function cargarCombos() {
+    // Cliente: input con búsqueda (ya no es un select)
+    document.getElementById('facturaClienteInput').value = '';
+    document.getElementById('facturaCliente').value = '';
+    document.getElementById('facturaClienteLista').style.display = 'none';
+
+    // Gestor: input con búsqueda (ya no es un select)
+    document.getElementById('facturaGestorInput').value = '';
+    document.getElementById('facturaGestor').value = '';
+    document.getElementById('facturaGestorLista').style.display = 'none';
+
+    const tasaInput = document.getElementById('facturaTasa');
+    if (!tasaInput.value) tasaInput.value = getTasaCambio();
+    calcularTotalFactura();
+}
+function onClienteChange() {
+    const clienteInput = document.getElementById('facturaClienteInput').value || '';
+    if (clienteInput.toUpperCase().includes('CLIENTE TIENDA')) {
+        // Buscar el gestor TIENDA en la cache y seleccionarlo
+        const gestorTienda = gestoresCache.find(g => (g.codigo || '').toUpperCase() === 'TIENDA');
+        if (gestorTienda) {
+            document.getElementById('facturaGestor').value = gestorTienda.codigo;
+            document.getElementById('facturaGestorInput').value = `${gestorTienda.nombre} (${gestorTienda.codigo})`;
         }
-        function onClienteChange() {
-            const sel = document.getElementById('facturaCliente');
-            const nombre = sel.options[sel.selectedIndex]?.textContent || '';
-            const selGes = document.getElementById('facturaGestor');
-            if (nombre.toUpperCase().includes('CLIENTE TIENDA')) {
-                const optTienda = Array.from(selGes.options).find(o => o.value.toUpperCase() === 'TIENDA');
-                if (optTienda) selGes.value = optTienda.value;
-            }
-        }
+    }
+    verificarAnticiposCliente();
+}
 
         async function verificarAnticiposCliente() {
-            const sel = document.getElementById('facturaCliente');
-            const clienteId = sel.value;
+            async function verificarAnticiposCliente() {
+            const clienteId = document.getElementById('facturaCliente').value;
             if (!clienteId) return;
             const { data: anticipos } = await db.from('cobros').select('monto, moneda, tasa_cambio')
                 .eq('cliente_id', clienteId).eq('es_anticipado', true);
@@ -780,9 +798,16 @@
             document.getElementById('carritoPanel').classList.add('hidden');
             screenHistory.push('leadsScreen'); screenHistory.push('facturarScreen');
             renderFacturaDetalle(); cargarProductosFactura(); await cargarCombos();
-            if (clienteId) document.getElementById('facturaCliente').value = clienteId;
-            if (lead.gestor_codigo) document.getElementById('facturaGestor').value = lead.gestor_codigo;
-        }
+            if (clienteId) {
+                const cli = clientesCache.find(c => c.id === clienteId);
+                document.getElementById('facturaCliente').value = clienteId;
+                document.getElementById('facturaClienteInput').value = cli ? cli.nombre : '';
+            }
+            if (lead.gestor_codigo) {
+                const ges = gestoresCache.find(g => g.codigo === lead.gestor_codigo);
+                document.getElementById('facturaGestor').value = lead.gestor_codigo;
+                document.getElementById('facturaGestorInput').value = ges ? `${ges.nombre} (${ges.codigo})` : lead.gestor_codigo;
+            }
 
         function cargarProductosFactura() {
             const lista = document.getElementById('productosLista'); lista.innerHTML = '';
@@ -2829,6 +2854,89 @@ async function verFacturaDesdeCobro(facturaId) {
 
     document.getElementById('modalFactura').classList.remove('hidden');
 }
+
+        // ===== COMBOBOX CLIENTE EN FACTURAR =====
+function mostrarListaClientesFactura() {
+    const lista = document.getElementById('facturaClienteLista');
+    if (!lista) return;
+    renderListaClientesFactura();
+    lista.style.display = 'block';
+}
+function filtrarClientesFactura() {
+    renderListaClientesFactura();
+}
+function renderListaClientesFactura() {
+    const q = (document.getElementById('facturaClienteInput').value || '').toLowerCase();
+    const lista = document.getElementById('facturaClienteLista');
+    lista.innerHTML = '';
+    const filtrados = clientesCache.filter(c => (c.nombre || '').toLowerCase().includes(q));
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<div style="padding:8px;color:#999;">Sin resultados</div>';
+        return;
+    }
+    filtrados.forEach(c => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = c.nombre;
+        div.onclick = () => {
+            document.getElementById('facturaCliente').value = c.id;
+            document.getElementById('facturaClienteInput').value = c.nombre;
+            document.getElementById('facturaClienteLista').style.display = 'none';
+            onClienteChange();
+        };
+        lista.appendChild(div);
+    });
+}
+
+// ===== COMBOBOX GESTOR EN FACTURAR =====
+function mostrarListaGestoresFactura() {
+    const lista = document.getElementById('facturaGestorLista');
+    if (!lista) return;
+    renderListaGestoresFactura();
+    lista.style.display = 'block';
+}
+function filtrarGestoresFactura() {
+    renderListaGestoresFactura();
+}
+function renderListaGestoresFactura() {
+    const q = (document.getElementById('facturaGestorInput').value || '').toLowerCase();
+    const lista = document.getElementById('facturaGestorLista');
+    lista.innerHTML = '';
+    const filtrados = gestoresCache.filter(g => (g.nombre || '').toLowerCase().includes(q) || (g.codigo || '').toLowerCase().includes(q));
+    if (filtrados.length === 0) {
+        lista.innerHTML = '<div style="padding:8px;color:#999;">Sin resultados</div>';
+        return;
+    }
+    filtrados.forEach(g => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = `${g.nombre} (${g.codigo})`;
+        div.onclick = () => {
+            document.getElementById('facturaGestor').value = g.codigo;
+            document.getElementById('facturaGestorInput').value = `${g.nombre} (${g.codigo})`;
+            document.getElementById('facturaGestorLista').style.display = 'none';
+        };
+        lista.appendChild(div);
+    });
+}
+
+// Ocultar listas al hacer clic fuera
+document.addEventListener('click', (e) => {
+    ['facturaClienteLista', 'facturaGestorLista'].forEach(id => {
+        const lista = document.getElementById(id);
+        const inputId = id.replace('Lista', 'Input');
+        const input = document.getElementById(inputId);
+        if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
+            lista.style.display = 'none';
+        }
+    });
+});
+
+        
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
         async function cargarTasaCambio() { const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1); if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup); }
