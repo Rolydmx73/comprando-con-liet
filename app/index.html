@@ -1131,12 +1131,6 @@ async function abrirDetalleFactura(facturaId) {
         acc.appendChild(btnCobrar);
     }
     if (f.estado !== 'anulada') {
-        const btnEditar = document.createElement('button');
-        btnEditar.className = 'btn btn-warning';
-        btnEditar.innerText = '✏️ Editar factura';
-        btnEditar.onclick = () => abrirEditarFactura(facturaId, f);
-        acc.appendChild(btnEditar);
-
         const btnAnular = document.createElement('button');
         btnAnular.className = 'btn btn-danger';
         btnAnular.innerText = '🗑️ Anular factura';
