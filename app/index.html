@@ -150,6 +150,7 @@
                 <label>Gestor:</label>
                 <select id="facturaGestor"></select>
                 <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestores()">🎯 Gestionar gestores</button>
+                <label>Nota (opcional):</label><textarea id="facturaNota" rows="2" placeholder="Nota para esta factura..."></textarea>
                 <button class="btn btn-success" onclick="guardarFactura(false)">Guardar Factura</button>
                 <button class="btn btn-primary" onclick="guardarFactura(true)">Guardar y Cobrar</button>
             </div>
@@ -837,7 +838,13 @@
             const comision = (gestor && gestor.toUpperCase() !== 'TIENDA') ? total * 0.05 : 0;
             const { count } = await db.from('facturas').select('*', { count: 'exact', head: true });
             const numero = `FAC-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
-            const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{ numero, tipo: 'normal', cliente_id: clienteId || null, cliente_nombre: clienteNombre, gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0], subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa, comision_gestor: comision, estado: 'emitida' }]).select();
+            const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{
+                numero, tipo: 'normal', cliente_id: clienteId || null, cliente_nombre: clienteNombre,
+                gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0],
+                subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa,
+                comision_gestor: comision, estado: 'emitida',
+                nota: document.getElementById('facturaNota')?.value || ''
+            }]).select();
             if (facturaError) { alert('Error: ' + facturaError.message); return; }
             const facturaId = facturaData[0].id;
             const detalle = facturaDetalle.map(i => {
@@ -1063,30 +1070,82 @@ async function renderInventario() {
             document.getElementById('filtroFacturaEstado').value = 'todos';
             cargarFacturas();
         }
-        async function abrirDetalleFactura(facturaId) {
-            const f = facturasCache.find(x => x.id === facturaId); if (!f) return;
-            const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId).eq('es_consignacion', true);
-            let detalleHTML = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>';
-            for (const d of (detalle || [])) {
-                let prodInfo = '';
-                if (d.producto_id) { const { data: p } = await db.from('productos').select('nombre, codigo').eq('id', d.producto_id).single(); if (p) prodInfo = `${p.codigo || 's/c'} - ${p.nombre}`; }
-                detalleHTML += `<tr><td>${prodInfo || 'Producto eliminado'}</td><td>${d.cantidad}</td><td>$${parseFloat(d.precio_unitario || 0).toFixed(2)}</td><td>$${parseFloat(d.subtotal || 0).toFixed(2)}</td></tr>`;
+async function abrirDetalleFactura(facturaId) {
+    // Cargar la factura directamente desde Supabase
+    const { data: f, error } = await db.from('facturas').select('*').eq('id', facturaId).single();
+    if (error || !f) { alert('No se encontró la factura'); return; }
+
+    // Cargar detalle
+    const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+    let detalleHTML = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>';
+    if (!detalle || detalle.length === 0) {
+        detalleHTML += '<tr><td colspan="4" style="text-align:center;color:#999;">Sin productos en el detalle.</td></tr>';
+    } else {
+        for (const d of detalle) {
+            let prodInfo = '';
+            if (d.producto_id) {
+                const { data: p } = await db.from('productos').select('nombre, codigo').eq('id', d.producto_id).single();
+                if (p) prodInfo = `${p.codigo || 's/c'} - ${p.nombre}`;
             }
-            detalleHTML += '</tbody></table>';
-            const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
-            let cobrosHTML = '';
-            if (cobros && cobros.length > 0) { cobrosHTML = '<h4>Cobros registrados</h4><ul>'; cobros.forEach(c => { cobrosHTML += `<li>${c.fecha} — ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</li>`; }); cobrosHTML += '</ul>'; }
-            const cont = document.getElementById('detalleFacturaCont');
-            cont.innerHTML = `<h3 style="margin-top:0;">${f.numero}</h3><p><b>Cliente:</b> ${f.cliente_nombre || 'CLIENTE TIENDA'}</p><p><b>Fecha:</b> ${f.fecha} | <b>Gestor:</b> ${f.gestor_codigo || '—'}</p><p><b>Estado:</b> ${(f.estado || 'emitida').toUpperCase()}</p><p><b>Moneda:</b> ${f.moneda} | <b>Tasa:</b> ${f.tasa_cambio || 1}</p><h4>Detalle</h4>${detalleHTML}<p><b>Subtotal:</b> $${parseFloat(f.subtotal || 0).toFixed(2)}</p><p><b>Total:</b> ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)}</p><p><b>Comisión gestor (5%):</b> $${parseFloat(f.comision_gestor || 0).toFixed(2)}</p>${cobrosHTML}`;
-            const acc = document.getElementById('facturaAcciones'); acc.innerHTML = '';
-            if (f.estado !== 'anulada' && f.estado !== 'pagada') {
-                const btnCobrar = document.createElement('button'); btnCobrar.className = 'btn btn-success'; btnCobrar.innerText = '💰 Registrar cobro'; btnCobrar.onclick = () => abrirCobroDesdeFactura(facturaId, f); acc.appendChild(btnCobrar);
-            }
-            if (f.estado !== 'anulada') {
-                const btnAnular = document.createElement('button'); btnAnular.className = 'btn btn-danger'; btnAnular.innerText = '🗑️ Anular factura'; btnAnular.onclick = () => anularFactura(facturaId, f); acc.appendChild(btnAnular);
-            }
-            document.getElementById('modalFactura').classList.remove('hidden');
+            detalleHTML += `<tr><td>${prodInfo || 'Producto eliminado'}</td><td>${d.cantidad}</td><td>$${parseFloat(d.precio_unitario || 0).toFixed(2)}</td><td>$${parseFloat(d.subtotal || 0).toFixed(2)}</td></tr>`;
         }
+    }
+    detalleHTML += '</tbody></table>';
+
+    // Cargar cobros
+    const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
+    let cobrosHTML = '';
+    if (cobros && cobros.length > 0) {
+        cobrosHTML = '<h4>Cobros registrados</h4><ul>';
+        cobros.forEach(c => {
+            cobrosHTML += `<li>${c.fecha} — ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</li>`;
+        });
+        cobrosHTML += '</ul>';
+    }
+
+    // Pintar el modal
+    const cont = document.getElementById('detalleFacturaCont');
+    cont.innerHTML = `
+        <h3 style="margin-top:0;">${f.numero}</h3>
+        <p><b>Cliente:</b> ${f.cliente_nombre || 'CLIENTE TIENDA'}</p>
+        <p><b>Fecha:</b> ${f.fecha} | <b>Gestor:</b> ${f.gestor_codigo || '—'}</p>
+        <p><b>Estado:</b> ${(f.estado || 'emitida').toUpperCase()}</p>
+        <p><b>Moneda:</b> ${f.moneda} | <b>Tasa:</b> ${f.tasa_cambio || 1}</p>
+        <p><b>Nota:</b> ${f.nota || '—'}</p>
+        <h4>Detalle</h4>
+        ${detalleHTML}
+        <p><b>Subtotal:</b> $${parseFloat(f.subtotal || 0).toFixed(2)}</p>
+        <p><b>Total:</b> ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)}</p>
+        <p><b>Comisión gestor (5%):</b> $${parseFloat(f.comision_gestor || 0).toFixed(2)}</p>
+        ${cobrosHTML}
+    `;
+
+    // Acciones
+    const acc = document.getElementById('facturaAcciones');
+    acc.innerHTML = '';
+    if (f.estado !== 'anulada' && f.estado !== 'pagada') {
+        const btnCobrar = document.createElement('button');
+        btnCobrar.className = 'btn btn-success';
+        btnCobrar.innerText = '💰 Registrar cobro';
+        btnCobrar.onclick = () => abrirCobroDesdeFactura(facturaId, f);
+        acc.appendChild(btnCobrar);
+    }
+    if (f.estado !== 'anulada') {
+        const btnEditar = document.createElement('button');
+        btnEditar.className = 'btn btn-warning';
+        btnEditar.innerText = '✏️ Editar factura';
+        btnEditar.onclick = () => abrirEditarFactura(facturaId, f);
+        acc.appendChild(btnEditar);
+
+        const btnAnular = document.createElement('button');
+        btnAnular.className = 'btn btn-danger';
+        btnAnular.innerText = '🗑️ Anular factura';
+        btnAnular.onclick = () => anularFactura(facturaId, f);
+        acc.appendChild(btnAnular);
+    }
+
+    document.getElementById('modalFactura').classList.remove('hidden');
+}
         function cerrarModalFactura() { document.getElementById('modalFactura').classList.add('hidden'); }
         async function anularFactura(facturaId, f) {
             if (!confirm(`¿Anular la factura ${f.numero}? Esto devolverá el stock y los cobros quedarán como anticipados.`)) return;
