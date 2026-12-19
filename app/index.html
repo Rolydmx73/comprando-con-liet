@@ -626,24 +626,22 @@ function onClienteChange() {
     verificarAnticiposCliente();
 }
 
-        async function verificarAnticiposCliente() {
-            async function verificarAnticiposCliente() {
-            const clienteId = document.getElementById('facturaCliente').value;
-            if (!clienteId) return;
-            const { data: anticipos } = await db.from('cobros').select('monto, moneda, tasa_cambio')
-                .eq('cliente_id', clienteId).eq('es_anticipado', true);
-            if (!anticipos || anticipos.length === 0) return;
-            let totalUSD = 0;
-            anticipos.forEach(a => { totalUSD += a.moneda === 'CUP' ? a.monto / (a.tasa_cambio || 970) : a.monto; });
-            if (totalUSD > 0.01) {
-                const clienteNombre = sel.options[sel.selectedIndex]?.textContent || '';
-                if (confirm(`💡 El cliente ${clienteNombre} tiene un anticipo de $${totalUSD.toFixed(2)} USD. ¿Desea aplicarlo al cobro de esta factura?`)) {
-                    window._anticipoPendiente = totalUSD;
-                    showToast(`Anticipo disponible: $${totalUSD.toFixed(2)} USD`);
-                }
-            }
+async function verificarAnticiposCliente() {
+    const clienteId = document.getElementById('facturaCliente').value;
+    if (!clienteId) return;
+    const { data: anticipos } = await db.from('cobros').select('monto, moneda, tasa_cambio')
+        .eq('cliente_id', clienteId).eq('es_anticipado', true);
+    if (!anticipos || anticipos.length === 0) return;
+    let totalUSD = 0;
+    anticipos.forEach(a => { totalUSD += a.moneda === 'CUP' ? a.monto / (a.tasa_cambio || 970) : a.monto; });
+    if (totalUSD > 0.01) {
+        const clienteNombre = document.getElementById('facturaClienteInput').value || '';
+        if (confirm(`💡 El cliente ${clienteNombre} tiene un anticipo de $${totalUSD.toFixed(2)} USD. ¿Desea aplicarlo al cobro de esta factura?`)) {
+            window._anticipoPendiente = totalUSD;
+            showToast(`Anticipo disponible: $${totalUSD.toFixed(2)} USD`);
         }
-
+    }
+}
         // Clientes modal
         function abrirModalClientes() {
             document.getElementById('buscarClienteModal').value = '';
@@ -808,7 +806,8 @@ function onClienteChange() {
                 document.getElementById('facturaGestor').value = lead.gestor_codigo;
                 document.getElementById('facturaGestorInput').value = ges ? `${ges.nombre} (${ges.codigo})` : lead.gestor_codigo;
             }
-
+        }
+        
         function cargarProductosFactura() {
             const lista = document.getElementById('productosLista'); lista.innerHTML = '';
             productosCache.forEach(p => {
@@ -859,7 +858,7 @@ function onClienteChange() {
                 }
             }
             const clienteId = document.getElementById('facturaCliente').value;
-            const clienteNombre = document.getElementById('facturaCliente').options[document.getElementById('facturaCliente').selectedIndex]?.textContent || 'CLIENTE TIENDA';
+            const clienteNombre = document.getElementById('facturaClienteInput').value || 'CLIENTE TIENDA';
             const gestor = document.getElementById('facturaGestor').value || null;
             const moneda = document.getElementById('facturaMoneda').value;
             const tasa = getTasaCambio();
