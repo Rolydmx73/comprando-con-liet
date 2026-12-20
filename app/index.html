@@ -1341,31 +1341,19 @@ async function abrirDetalleFactura(facturaId) {
             if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
             if (!document.getElementById('cobrosScreen').classList.contains('hidden')) cargarCobrosPendientes();
         }
-async function cargarCobrosPendientes() {
-    const cont = document.getElementById('cobrosCont');
-    if (!cont) return;
 
-    cont.innerHTML = `
-        <div class="card" style="padding:10px;">
-            <label>Filtrar por cliente:</label>
-            <div style="position:relative;">
-                <input type="text" id="cxcClienteInput" placeholder="🔍 Escribe para buscar cliente..." oninput="filtrarClientesCxC()" onfocus="mostrarListaClientesCxC()" autocomplete="off">
-                <input type="hidden" id="cxcClienteSelect" value="todos">
-                <div id="cxcClienteLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
-            </div>
-        </div>
-        <div class="totales-inv" id="totalesCxC"></div>
-        <div id="cxcLista"></div>
-    `;
-
+async function renderCxCLista() {
     const sel = document.getElementById('cxcClienteSelect');
     const clienteFiltro = (sel && sel.value) ? sel.value : 'todos';
-    document.getElementById('cxcLista').innerHTML = '<p>Cargando...</p>';
+    const listaEl = document.getElementById('cxcLista');
+    const totalesEl = document.getElementById('totalesCxC');
+    if (!listaEl) return;
+    listaEl.innerHTML = '<p>Cargando...</p>';
 
     const { data: facturas } = await db.from('facturas').select('*').in('estado', ['emitida', 'parcial']).order('fecha', { ascending: false });
     if (!facturas || facturas.length === 0) {
-        document.getElementById('totalesCxC').innerHTML = '';
-        document.getElementById('cxcLista').innerHTML = '<p style="color:#27ae60;">🎉 No hay facturas pendientes de cobro.</p>';
+        totalesEl.innerHTML = '';
+        listaEl.innerHTML = '<p style="color:#27ae60;">🎉 No hay facturas pendientes de cobro.</p>';
         return;
     }
 
@@ -1386,7 +1374,6 @@ async function cargarCobrosPendientes() {
 
     const totalUSD = registros.reduce((s, r) => s + r.saldoUSD, 0);
     const clientesUnicos = new Set(registros.map(r => r.factura.cliente_id || r.factura.cliente_nombre));
-    const totalesEl = document.getElementById('totalesCxC');
     if (clienteFiltro === 'todos') {
         totalesEl.innerHTML = `<div><span class="num">${clientesUnicos.size}</span><span class="lbl">Clientes con CxC</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Importe total USD</span></div>`;
     } else {
@@ -1402,7 +1389,6 @@ async function cargarCobrosPendientes() {
         anticiposPorCliente[a.cliente_id] = (anticiposPorCliente[a.cliente_id] || 0) + montoUSD;
     });
 
-    const listaEl = document.getElementById('cxcLista');
     if (registros.length === 0) {
         listaEl.innerHTML = '<p style="text-align:center;color:#999;">No hay CxC para este filtro.</p>';
         return;
@@ -1421,6 +1407,24 @@ async function cargarCobrosPendientes() {
         </div>`;
     });
     listaEl.innerHTML = html;
+}
+        
+async function cargarCobrosPendientes() {
+    const cont = document.getElementById('cobrosCont');
+    if (!cont) return;
+    cont.innerHTML = `
+        <div class="card" style="padding:10px;">
+            <label>Filtrar por cliente:</label>
+            <div style="position:relative;">
+                <input type="text" id="cxcClienteInput" placeholder="🔍 Escribe para buscar cliente..." oninput="filtrarClientesCxC()" onfocus="mostrarListaClientesCxC()" autocomplete="off">
+                <input type="hidden" id="cxcClienteSelect" value="todos">
+                <div id="cxcClienteLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+            </div>
+        </div>
+        <div class="totales-inv" id="totalesCxC"></div>
+        <div id="cxcLista"></div>
+    `;
+    await renderCxCLista();
 }
         
 async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
@@ -3163,7 +3167,7 @@ function renderListaClientesCxC() {
             document.getElementById('cxcClienteSelect').value = 'todos';
             document.getElementById('cxcClienteInput').value = '';
             document.getElementById('cxcClienteLista').style.display = 'none';
-            cargarCobrosPendientes();
+            renderCxCLista();
         };
         lista.appendChild(divTodos);
     }
@@ -3181,7 +3185,7 @@ function renderListaClientesCxC() {
             document.getElementById('cxcClienteSelect').value = c.id;
             document.getElementById('cxcClienteInput').value = c.nombre;
             document.getElementById('cxcClienteLista').style.display = 'none';
-            cargarCobrosPendientes();
+            renderCxCLista();
         };
         lista.appendChild(div);
     });
