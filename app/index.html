@@ -113,6 +113,7 @@
                     <div class="menu-item" onclick="showScreen('mayorScreen')"><span class="icon">🗂️</span>Mayor Productos</div>
                     <div class="menu-item" onclick="showScreen('consignacionScreen')"><span class="icon">🔄</span>Consignación</div>
                     <div class="menu-item" onclick="showScreen('estadoConsigScreen')"><span class="icon">📊</span>Estado Consig.</div>
+                    <div class="menu-item" onclick="showScreen('gastosScreen')"><span class="icon">💸</span>Gastos</div>
                 </div>
                 <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
             </div>
@@ -307,7 +308,94 @@
     <div class="totales-inv" id="totalesEstadoConsig"></div>
     <div id="estadoConsigLista"></div>
 </div>     
-  </div>
+ 
+<!-- GASTOS -->
+<div id="gastosScreen" class="hidden">
+    <h3>💸 Gastos</h3>
+    <div class="card" style="padding:10px;">
+        <label>Tipo de gasto:</label>
+        <div style="position:relative;">
+            <input type="text" id="gastoTipoInput" placeholder="🔍 Escribe para buscar o crear tipo de gasto..." oninput="filtrarTiposGasto()" onfocus="mostrarListaTiposGasto()" autocomplete="off">
+            <input type="hidden" id="gastoTipoId" value="">
+            <div id="gastoTipoLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="abrirModalTiposGasto()">⚙️ Gestionar tipos de gasto</button>
+        <div class="row-2">
+            <div>
+                <label>Moneda:</label>
+                <select id="gastoMoneda" onchange="calcularTotalGasto()">
+                    <option value="USD">USD</option>
+                    <option value="CUP">CUP</option>
+                </select>
+            </div>
+            <div>
+                <label>Tasa USD→CUP:</label>
+                <input type="number" id="gastoTasa" step="0.01" onchange="calcularTotalGasto()">
+            </div>
+        </div>
+        <label>Importe:</label>
+        <input type="number" id="gastoMonto" step="0.01" placeholder="0.00" oninput="calcularTotalGasto()">
+        <small id="gastoMontoInfo" style="color:#777; font-size:0.8em;"></small>
+        <label>Fecha:</label>
+        <input type="date" id="gastoFecha">
+        <label>Nota (opcional):</label>
+        <textarea id="gastoNota" rows="2" placeholder="Nota del gasto..."></textarea>
+        <button class="btn btn-success" onclick="guardarGasto()">💾 Guardar gasto</button>
+    </div>
+
+    <h4>Histórico de gastos</h4>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Tipo:</label>
+                <div style="position:relative;">
+                    <input type="text" id="filtroGastoTipoInput" placeholder="🔍 Escribe para buscar..." oninput="filtrarFiltroGastoTipo()" onfocus="mostrarFiltroGastoTipo()" autocomplete="off">
+                    <input type="hidden" id="filtroGastoTipo" value="todos">
+                    <div id="filtroGastoTipoLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+                </div>
+            </div>
+            <div>
+                <label>Moneda:</label>
+                <select id="filtroGastoMoneda" onchange="renderGastos()">
+                    <option value="todos">Todas</option>
+                    <option value="USD">USD</option>
+                    <option value="CUP">CUP</option>
+                </select>
+            </div>
+        </div>
+        <div class="row-2">
+            <div>
+                <label>Desde:</label>
+                <input type="date" id="filtroGastoDesde" onchange="renderGastos()">
+            </div>
+            <div>
+                <label>Hasta:</label>
+                <input type="date" id="filtroGastoHasta" onchange="renderGastos()">
+            </div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosGastos()">🗑️ Limpiar filtros</button>
+    </div>
+    <div class="totales-inv" id="totalesGastos"></div>
+    <div id="gastosLista"></div>
+</div>
+
+<!-- Modal gestión de tipos de gasto -->
+<div id="modalTiposGasto" class="modal hidden">
+    <div class="modal-content">
+        <h3>⚙️ Gestión de Tipos de Gasto</h3>
+        <input type="text" id="buscarTipoGastoModal" oninput="renderListaTiposGastoModal()" placeholder="🔍 Buscar...">
+        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormTipoGasto(null)">➕ Nuevo tipo</button>
+        <div id="listaTiposGastoModal" style="max-height:220px; overflow-y:auto; margin-top:10px;"></div>
+        <div id="formTipoGasto" class="hidden" style="margin-top:15px; border-top:2px solid #eee; padding-top:10px;">
+            <h4 id="formTipoGastoTitulo">Nuevo Tipo de Gasto</h4>
+            <input type="hidden" id="formTipoGastoId">
+            <label>Nombre:</label><input type="text" id="formTipoGastoNombre">
+            <button class="btn btn-success" onclick="guardarFormTipoGasto()">Guardar</button>
+            <button class="btn btn-secondary" onclick="document.getElementById('formTipoGasto').classList.add('hidden')">Cancelar</button>
+        </div>
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalTiposGasto').classList.add('hidden')">Cerrar</button>
+    </div>
+</div>        
 </div>
 
     <div id="carritoBar" class="carrito-bar hidden">
@@ -549,6 +637,8 @@
         let facturaActualId = null;
         let facturasNumeroMap = {};
         let proveedoresCache = [];
+        let gastosCache = [];
+        let tiposGastoCache = [];
         let comprasCache = [];
         let recDetalleActual = [];
 
@@ -585,6 +675,7 @@
             if (screenId === 'cobrosScreen') { document.getElementById('cobrosCont').innerHTML = ''; }
             if (screenId === 'consignacionScreen') renderConsignacion();
             if (screenId === 'estadoConsigScreen') renderEstadoConsignacion();
+            if (screenId === 'gastosScreen') { cargarTiposGastoCache(); renderGastos(); }
         }
         function goBack() {
             screenHistory.pop();
@@ -3197,7 +3288,308 @@ document.addEventListener('click', (e) => {
         lista.style.display = 'none';
     }
 });
-        
+// ===== MÓDULO DE GASTOS =====
+async function cargarTiposGastoCache() {
+    const { data } = await db.from('tipos_gasto').select('*').eq('activo', true).order('nombre');
+    tiposGastoCache = data || [];
+}
+
+// Combobox tipo de gasto (en el formulario)
+function mostrarListaTiposGasto() {
+    const lista = document.getElementById('gastoTipoLista');
+    if (!lista) return;
+    renderListaTiposGasto();
+    lista.style.display = 'block';
+}
+function filtrarTiposGasto() {
+    renderListaTiposGasto();
+}
+function renderListaTiposGasto() {
+    const q = (document.getElementById('gastoTipoInput').value || '').toLowerCase();
+    const lista = document.getElementById('gastoTipoLista');
+    lista.innerHTML = '';
+    const filtrados = tiposGastoCache.filter(t => (t.nombre || '').toLowerCase().includes(q));
+    if (filtrados.length === 0 && q !== '') {
+        const divNuevo = document.createElement('div');
+        divNuevo.style.padding = '8px';
+        divNuevo.style.cursor = 'pointer';
+        divNuevo.style.color = '#2980b9';
+        divNuevo.innerText = `➕ Crear tipo de gasto "${q}"`;
+        divNuevo.onclick = async () => {
+            await db.from('tipos_gasto').insert([{ nombre: q }]);
+            await cargarTiposGastoCache();
+            const nuevo = tiposGastoCache.find(t => (t.nombre || '').toLowerCase() === q);
+            if (nuevo) {
+                document.getElementById('gastoTipoId').value = nuevo.id;
+                document.getElementById('gastoTipoInput').value = nuevo.nombre;
+            }
+            lista.style.display = 'none';
+            showToast('Tipo de gasto creado');
+        };
+        lista.appendChild(divNuevo);
+        return;
+    }
+    filtrados.forEach(t => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = t.nombre;
+        div.onclick = () => {
+            document.getElementById('gastoTipoId').value = t.id;
+            document.getElementById('gastoTipoInput').value = t.nombre;
+            document.getElementById('gastoTipoLista').style.display = 'none';
+        };
+        lista.appendChild(div);
+    });
+}
+
+// Modal gestión de tipos de gasto
+function abrirModalTiposGasto() {
+    document.getElementById('buscarTipoGastoModal').value = '';
+    document.getElementById('formTipoGasto').classList.add('hidden');
+    renderListaTiposGastoModal();
+    document.getElementById('modalTiposGasto').classList.remove('hidden');
+}
+function renderListaTiposGastoModal() {
+    const q = (document.getElementById('buscarTipoGastoModal').value || '').toLowerCase();
+    const cont = document.getElementById('listaTiposGastoModal');
+    const filtrados = tiposGastoCache.filter(t => (t.nombre || '').toLowerCase().includes(q));
+    cont.innerHTML = '';
+    if (filtrados.length === 0) { cont.innerHTML = '<p style="color:#999;font-size:0.9em;">Sin tipos de gasto.</p>'; return; }
+    filtrados.forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.style.display = 'flex';
+        div.style.justifyContent = 'space-between';
+        div.style.alignItems = 'center';
+        div.innerHTML = `<span><b>${t.nombre}</b></span><span><button class="btn btn-warning" style="width:auto;margin:0;padding:6px 10px;font-size:0.8em;" onclick="abrirFormTipoGasto('${t.id}')">✏️</button> <button class="btn btn-danger" style="width:auto;margin:0;padding:6px 10px;font-size:0.8em;" onclick="borrarTipoGasto('${t.id}')">🗑️</button></span>`;
+        cont.appendChild(div);
+    });
+}
+function abrirFormTipoGasto(id) {
+    const form = document.getElementById('formTipoGasto');
+    if (id) {
+        const t = tiposGastoCache.find(x => x.id === id); if (!t) return;
+        document.getElementById('formTipoGastoTitulo').innerText = 'Editar Tipo de Gasto';
+        document.getElementById('formTipoGastoId').value = t.id;
+        document.getElementById('formTipoGastoNombre').value = t.nombre;
+    } else {
+        document.getElementById('formTipoGastoTitulo').innerText = 'Nuevo Tipo de Gasto';
+        document.getElementById('formTipoGastoId').value = '';
+        document.getElementById('formTipoGastoNombre').value = '';
+    }
+    form.classList.remove('hidden');
+}
+async function guardarFormTipoGasto() {
+    const id = document.getElementById('formTipoGastoId').value;
+    const nombre = document.getElementById('formTipoGastoNombre').value.trim();
+    if (!nombre) { alert('Nombre requerido'); return; }
+    const res = id ? await db.from('tipos_gasto').update({ nombre }).eq('id', id) : await db.from('tipos_gasto').insert([{ nombre }]);
+    if (res.error) { alert('Error: ' + res.error.message); return; }
+    await cargarTiposGastoCache();
+    document.getElementById('formTipoGasto').classList.add('hidden');
+    renderListaTiposGastoModal();
+    showToast('Tipo guardado');
+}
+async function borrarTipoGasto(id) {
+    if (!confirm('¿Eliminar este tipo de gasto?')) return;
+    const { error } = await db.from('tipos_gasto').delete().eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    await cargarTiposGastoCache();
+    renderListaTiposGastoModal();
+    showToast('Tipo eliminado');
+}
+
+// Guardar gasto
+function calcularTotalGasto() {
+    const moneda = document.getElementById('gastoMoneda').value;
+    const tasa = parseFloat(document.getElementById('gastoTasa').value) || getTasaCambio();
+    const monto = parseFloat(document.getElementById('gastoMonto').value) || 0;
+    const infoEl = document.getElementById('gastoMontoInfo');
+    if (moneda === 'CUP') {
+        infoEl.innerText = `Equivale a $${(monto / tasa).toFixed(2)} USD`;
+    } else {
+        infoEl.innerText = `Equivale a ${ (monto * tasa).toFixed(2) } CUP`;
+    }
+}
+async function guardarGasto() {
+    const tipoId = document.getElementById('gastoTipoId').value;
+    const tipoNombre = document.getElementById('gastoTipoInput').value.trim();
+    if (!tipoNombre) { alert('Elige o crea un tipo de gasto'); return; }
+    const monto = parseFloat(document.getElementById('gastoMonto').value);
+    if (!monto || monto <= 0) { alert('Importe inválido'); return; }
+    const moneda = document.getElementById('gastoMoneda').value;
+    const tasa = parseFloat(document.getElementById('gastoTasa').value) || getTasaCambio();
+    const fecha = document.getElementById('gastoFecha').value || new Date().toISOString().split('T')[0];
+    const nota = document.getElementById('gastoNota').value;
+    const { error } = await db.from('gastos').insert([{
+        tipo_gasto_id: tipoId || null,
+        tipo_gasto_nombre: tipoNombre,
+        monto, moneda, tasa_cambio: tasa, fecha, nota
+    }]);
+    if (error) { alert('Error: ' + error.message); return; }
+    showToast('Gasto guardado');
+    document.getElementById('gastoMonto').value = '';
+    document.getElementById('gastoNota').value = '';
+    document.getElementById('gastoTipoInput').value = '';
+    document.getElementById('gastoTipoId').value = '';
+    document.getElementById('gastoMontoInfo').innerText = '';
+    await renderGastos();
+}
+
+// Filtro tipo de gasto en histórico
+function mostrarFiltroGastoTipo() {
+    const lista = document.getElementById('filtroGastoTipoLista');
+    if (!lista) return;
+    renderFiltroGastoTipo();
+    lista.style.display = 'block';
+}
+function filtrarFiltroGastoTipo() {
+    renderFiltroGastoTipo();
+}
+function renderFiltroGastoTipo() {
+    const q = (document.getElementById('filtroGastoTipoInput').value || '').toLowerCase();
+    const lista = document.getElementById('filtroGastoTipoLista');
+    lista.innerHTML = '';
+    if (q === '' || 'todos'.includes(q)) {
+        const divTodos = document.createElement('div');
+        divTodos.style.padding = '8px';
+        divTodos.style.cursor = 'pointer';
+        divTodos.style.borderBottom = '1px solid #eee';
+        divTodos.style.fontWeight = 'bold';
+        divTodos.innerText = 'Todos los tipos';
+        divTodos.onclick = () => {
+            document.getElementById('filtroGastoTipo').value = 'todos';
+            document.getElementById('filtroGastoTipoInput').value = '';
+            document.getElementById('filtroGastoTipoLista').style.display = 'none';
+            renderGastos();
+        };
+        lista.appendChild(divTodos);
+    }
+    const filtrados = tiposGastoCache.filter(t => (t.nombre || '').toLowerCase().includes(q));
+    filtrados.forEach(t => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = t.nombre;
+        div.onclick = () => {
+            document.getElementById('filtroGastoTipo').value = t.nombre;
+            document.getElementById('filtroGastoTipoInput').value = t.nombre;
+            document.getElementById('filtroGastoTipoLista').style.display = 'none';
+            renderGastos();
+        };
+        lista.appendChild(div);
+    });
+}
+
+// Render histórico de gastos
+async function renderGastos() {
+    await cargarTiposGastoCache();
+    const lista = document.getElementById('gastosLista');
+    if (!lista) return;
+    lista.innerHTML = 'Cargando...';
+
+    if (!document.getElementById('gastoTasa').value) document.getElementById('gastoTasa').value = getTasaCambio();
+    if (!document.getElementById('gastoFecha').value) document.getElementById('gastoFecha').value = new Date().toISOString().split('T')[0];
+
+    const tipo = document.getElementById('filtroGastoTipo').value || 'todos';
+    const desde = document.getElementById('filtroGastoDesde').value;
+    const hasta = document.getElementById('filtroGastoHasta').value;
+    const monedaFiltro = document.getElementById('filtroGastoMoneda').value || 'todos';
+
+    let query = db.from('gastos').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+    if (desde) query = query.gte('fecha', desde);
+    if (hasta) query = query.lte('fecha', hasta);
+    if (tipo !== 'todos') query = query.eq('tipo_gasto_nombre', tipo);
+    if (monedaFiltro !== 'todos') query = query.eq('moneda', monedaFiltro);
+
+    const { data: gastos, error } = await query;
+    if (error) { lista.innerHTML = 'Error: ' + error.message; return; }
+    gastosCache = gastos || [];
+
+    let totalUSD = 0, totalCUP = 0, tasas = [];
+    gastosCache.forEach(g => {
+        const monto = parseFloat(g.monto || 0);
+        const tasa = g.tasa_cambio || 970;
+        if (g.moneda === 'CUP') {
+            totalCUP += monto;
+            totalUSD += monto / tasa;
+        } else {
+            totalUSD += monto;
+            totalCUP += monto * tasa;
+        }
+        if (tasa && !tasas.includes(tasa)) tasas.push(tasa);
+    });
+    const tasaInfo = tasas.length === 1 ? `Tasa: ${tasas[0]}` : (tasas.length > 1 ? 'Tasas variables' : '—');
+    document.getElementById('totalesGastos').innerHTML = `
+        <div><span class="num">${gastosCache.length}</span><span class="lbl">Gastos</span></div>
+        <div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD</span></div>
+        <div><span class="num">${totalCUP.toFixed(2)}</span><span class="lbl">Total CUP</span></div>
+        <div><span class="num" style="font-size:0.9em;">${tasaInfo}</span><span class="lbl">Tasa usada</span></div>
+    `;
+
+    lista.innerHTML = '';
+    if (gastosCache.length === 0) { lista.innerHTML = '<p style="text-align:center;color:#999;">No hay gastos registrados.</p>'; return; }
+    gastosCache.forEach(g => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `<strong>${g.tipo_gasto_nombre || '—'}</strong><small>📅 ${g.fecha} | 💵 ${g.moneda} ${parseFloat(g.monto).toFixed(2)} | Tasa: ${g.tasa_cambio || '—'}</small>${g.nota ? `<br><small>📝 ${g.nota}</small>` : ''}<button class="btn btn-warning" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="abrirEditarGasto('${g.id}')">✏️ Editar</button><button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarGasto('${g.id}')">🗑️ Eliminar</button>`;
+        lista.appendChild(div);
+    });
+}
+
+function limpiarFiltrosGastos() {
+    document.getElementById('filtroGastoTipo').value = 'todos';
+    document.getElementById('filtroGastoTipoInput').value = '';
+    document.getElementById('filtroGastoDesde').value = '';
+    document.getElementById('filtroGastoHasta').value = '';
+    document.getElementById('filtroGastoMoneda').value = 'todos';
+    renderGastos();
+}
+
+async function abrirEditarGasto(gastoId) {
+    const { data: g, error } = await db.from('gastos').select('*').eq('id', gastoId).single();
+    if (error || !g) { alert('No se encontró el gasto'); return; }
+    const nuevoTipo = prompt('Tipo de gasto:', g.tipo_gasto_nombre || '');
+    if (nuevoTipo === null) return;
+    const nuevoMonto = prompt(`Importe (${g.moneda}):`, g.monto);
+    if (nuevoMonto === null) return;
+    const nuevaFecha = prompt('Fecha (YYYY-MM-DD):', g.fecha);
+    if (nuevaFecha === null) return;
+    const nuevaNota = prompt('Nota:', g.nota || '');
+    if (nuevaNota === null) return;
+    const { error: errUpd } = await db.from('gastos').update({
+        tipo_gasto_nombre: nuevoTipo.trim(),
+        monto: parseFloat(nuevoMonto),
+        fecha: nuevaFecha.trim(),
+        nota: nuevaNota
+    }).eq('id', gastoId);
+    if (errUpd) { alert('Error: ' + errUpd.message); return; }
+    showToast('Gasto actualizado');
+    await renderGastos();
+}
+
+async function eliminarGasto(id) {
+    if (!confirm('¿Eliminar este gasto?')) return;
+    const { error } = await db.from('gastos').delete().eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    showToast('Gasto eliminado');
+    await renderGastos();
+}
+
+// Listener global para ocultar listas al hacer clic fuera
+document.addEventListener('click', (e) => {
+    ['gastoTipoLista', 'filtroGastoTipoLista'].forEach(id => {
+        const lista = document.getElementById(id);
+        const inputId = id.replace('Lista', 'Input');
+        const input = document.getElementById(inputId);
+        if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
+            lista.style.display = 'none';
+        }
+    });
+});        
         
     </script>
 </body>
