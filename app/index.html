@@ -81,6 +81,7 @@
         }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
 
@@ -270,10 +271,53 @@
         <div id="comprasCont"></div>
     </div>
 
-     <div id="reportesScreen" class="hidden">
-     <h3>Reportes</h3>
-     <p>Módulo en construcción...</p>
-      </div>
+<div id="reportesScreen" class="hidden">
+    <h3>📊 Reportes</h3>
+    <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
+        <button class="btn btn-primary" style="flex:1; margin:0;" onclick="mostrarReporteER()">📈 Estado de Resultados / Flujo</button>
+    </div>
+
+    <div id="reporteERCont">
+        <div class="card" style="padding:10px;">
+            <div class="row-2">
+                <div>
+                    <label>Desde:</label>
+                    <input type="date" id="repDesde" onchange="renderReporteER()">
+                </div>
+                <div>
+                    <label>Hasta:</label>
+                    <input type="date" id="repHasta" onchange="renderReporteER()">
+                </div>
+            </div>
+            <div class="row-2">
+                <div>
+                    <label>Modo:</label>
+                    <select id="repModo" onchange="renderReporteER()">
+                        <option value="er">Estado de Resultados (devengado)</option>
+                        <option value="flujo">Flujo de Caja (cobrado/pagado)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Moneda:</label>
+                    <select id="repMoneda" onchange="renderReporteER()">
+                        <option value="USD">USD</option>
+                        <option value="CUP">CUP</option>
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosReporte()">🗑️ Limpiar filtros</button>
+        </div>
+
+        <h4 id="repTitulo">📈 Estado de Resultados</h4>
+        <div class="totales-inv" id="repTotales"></div>
+
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="toggleDesgloseReporte()">🔎 Ver desglose</button>
+        <div id="repDesglose" class="hidden" style="margin-top:10px;"></div>
+
+        <div id="repGraficos" style="margin-top:15px;"></div>
+    </div>
+</div>
+            
 <!-- CONSIGNACIÓN -->
 <div id="consignacionScreen" class="hidden">
     <h3>🔄 Control de Consignación</h3>
@@ -676,6 +720,7 @@
             if (screenId === 'consignacionScreen') renderConsignacion();
             if (screenId === 'estadoConsigScreen') renderEstadoConsignacion();
             if (screenId === 'gastosScreen') { cargarTiposGastoCache(); renderGastos(); }
+            if (screenId === 'reportesScreen') { inicializarReporteER(); }
         }
         function goBack() {
             screenHistory.pop();
@@ -3589,7 +3634,143 @@ document.addEventListener('click', (e) => {
             lista.style.display = 'none';
         }
     });
-});        
+});   
+// ===== MÓDULO DE REPORTES: ESTADO DE RESULTADOS / FLUJO DE CAJA =====
+function inicializarReporteER() {
+    const hoy = new Date();
+    const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    const ultimoDia = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+    const fmt = d => d.toISOString().split('T')[0];
+    if (!document.getElementById('repDesde').value) document.getElementById('repDesde').value = fmt(primerDia);
+    if (!document.getElementById('repHasta').value) document.getElementById('repHasta').value = fmt(ultimoDia);
+    renderReporteER();
+}
+
+function limpiarFiltrosReporte() {
+    document.getElementById('repDesde').value = '';
+    document.getElementById('repHasta').value = '';
+    document.getElementById('repModo').value = 'er';
+    document.getElementById('repMoneda').value = 'USD';
+    inicializarReporteER();
+}
+
+function toggleDesgloseReporte() {
+    const d = document.getElementById('repDesglose');
+    d.classList.toggle('hidden');
+    if (!d.classList.contains('hidden')) {
+        renderDesgloseReporte();
+    }
+}
+
+async function renderReporteER() {
+    const desde = document.getElementById('repDesde').value;
+    const hasta = document.getElementById('repHasta').value;
+    const modo = document.getElementById('repModo').value;
+    const moneda = document.getElementById('repMoneda').value;
+    const titulo = document.getElementById('repTitulo');
+    const totalesEl = document.getElementById('repTotales');
+
+    titulo.innerText = modo === 'er' ? '📈 Estado de Resultados (devengado)' : '💵 Flujo de Caja (cobrado/pagado)';
+    totalesEl.innerHTML = '<p>Cargando...</p>';
+
+    // Tasa actual (para mostrar en CUP si se elige)
+    let tasaActual = getTasaCambio();
+    const { data: tasas } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
+    if (tasas && tasas[0]) tasaActual = parseFloat(tasas[0].tasa_usd_cup);
+
+    // ===== CÁLCULOS =====
+    let totalIngresosUSD = 0, totalCostosUSD = 0, totalGastosUSD = 0;
+    let detalle = { ingresos: [], costos: [], gastos: [] };
+
+    // 1. Ingresos
+    if (modo === 'er') {
+        // Facturas emitidas en el período (no anuladas)
+        const { data: facturas } = await db.from('facturas').select('*').gte('fecha', desde).lte('fecha', hasta).neq('estado', 'anulada');
+        for (const f of (facturas || [])) {
+            const monto = parseFloat(f.total || 0);
+            const montoUSD = f.moneda === 'CUP' ? monto / (f.tasa_cambio || tasaActual) : monto;
+            totalIngresosUSD += montoUSD;
+            detalle.ingresos.push({ tipo: 'Factura', numero: f.numero, fecha: f.fecha, montoUSD, moneda: f.moneda, montoOriginal: monto, cliente: f.cliente_nombre });
+        }
+        // 2. Costo de lo vendido: factura_detalle de esas facturas (propio + consignación)
+        const facturasIds = (facturas || []).map(f => f.id);
+        if (facturasIds.length > 0) {
+            const { data: detalles } = await db.from('factura_detalle').select('*').in('factura_id', facturasIds);
+            for (const d of (detalles || [])) {
+                const costo = parseFloat(d.costo_unitario || 0) * (d.cantidad || 0);
+                totalCostosUSD += costo;
+                detalle.costos.push({ tipo: d.es_consignacion ? 'Consignación' : 'Propio', factura: null, montoUSD: costo, cantidad: d.cantidad });
+            }
+        }
+    } else {
+        // Flujo de Caja: cobros recibidos en el período
+        const { data: cobros } = await db.from('cobros').select('*').gte('fecha', desde).lte('fecha', hasta);
+        for (const c of (cobros || [])) {
+            const monto = parseFloat(c.monto || 0);
+            const montoUSD = c.moneda === 'CUP' ? monto / (c.tasa_cambio || tasaActual) : monto;
+            totalIngresosUSD += montoUSD;
+            detalle.ingresos.push({ tipo: c.es_anticipado ? 'Anticipo' : 'Cobro', numero: c.factura_id, fecha: c.fecha, montoUSD, moneda: c.moneda, montoOriginal: monto, cliente: c.cliente_nombre });
+        }
+        // Pagos a proveedores en el período
+        const { data: pagos } = await db.from('pagos_proveedor').select('*').gte('fecha', desde).lte('fecha', hasta);
+        for (const p of (pagos || [])) {
+            const monto = parseFloat(p.monto || 0);
+            const montoUSD = p.moneda === 'CUP' ? monto / (p.tasa_cambio || tasaActual) : monto;
+            totalCostosUSD += montoUSD;
+            detalle.costos.push({ tipo: p.es_anticipado ? 'Anticipo' : 'Pago', factura: null, montoUSD, cantidad: 1, proveedor: p.proveedor_nombre });
+        }
+    }
+
+    // 3. Gastos operativos del período
+    const { data: gastos } = await db.from('gastos').select('*').gte('fecha', desde).lte('fecha', hasta);
+    for (const g of (gastos || [])) {
+        const monto = parseFloat(g.monto || 0);
+        const montoUSD = g.moneda === 'CUP' ? monto / (g.tasa_cambio || tasaActual) : monto;
+        totalGastosUSD += montoUSD;
+        detalle.gastos.push({ tipo: g.tipo_gasto_nombre, fecha: g.fecha, montoUSD, moneda: g.moneda, montoOriginal: monto });
+    }
+
+    // ===== RESULTADOS =====
+    const utilidadBruta = totalIngresosUSD - totalCostosUSD;
+    const utilidadNeta = utilidadBruta - totalGastosUSD;
+    const factor = moneda === 'CUP' ? tasaActual : 1;
+
+    const fmtMoneda = (usd) => {
+        if (moneda === 'CUP') return `${(usd * factor).toFixed(2)} CUP`;
+        return `$${usd.toFixed(2)}`;
+    };
+
+    if (modo === 'er') {
+        totalesEl.innerHTML = `
+            <div><span class="num">${fmtMoneda(totalIngresosUSD)}</span><span class="lbl">Ingresos (facturado)</span></div>
+            <div><span class="num">${fmtMoneda(totalCostosUSD)}</span><span class="lbl">Costo de lo vendido</span></div>
+            <div><span class="num" style="color:#27ae60;">${fmtMoneda(utilidadBruta)}</span><span class="lbl">Utilidad Bruta</span></div>
+            <div><span class="num">${fmtMoneda(totalGastosUSD)}</span><span class="lbl">Gastos operativos</span></div>
+            <div><span class="num" style="color:${utilidadNeta >= 0 ? '#27ae60' : '#e74c3c'};">${fmtMoneda(utilidadNeta)}</span><span class="lbl">Utilidad Neta</span></div>
+        `;
+    } else {
+        const flujoNeto = totalIngresosUSD - totalCostosUSD - totalGastosUSD;
+        totalesEl.innerHTML = `
+            <div><span class="num">${fmtMoneda(totalIngresosUSD)}</span><span class="lbl">Cobros recibidos</span></div>
+            <div><span class="num">${fmtMoneda(totalCostosUSD)}</span><span class="lbl">Pagos a proveedores</span></div>
+            <div><span class="num">${fmtMoneda(totalGastosUSD)}</span><span class="lbl">Gastos operativos</span></div>
+            <div><span class="num" style="color:${flujoNeto >= 0 ? '#27ae60' : '#e74c3c'};">${fmtMoneda(flujoNeto)}</span><span class="lbl">Flujo Neto</span></div>
+        `;
+    }
+
+    // Guardar datos para el desglose y gráficos
+    window._reporteData = { desde, hasta, modo, moneda, tasaActual, totalIngresosUSD, totalCostosUSD, totalGastosUSD, utilidadBruta, utilidadNeta, detalle };
+}
+
+async function renderDesgloseReporte() {
+    const cont = document.getElementById('repDesglose');
+    const data = window._reporteData;
+    if (!data) { cont.innerHTML = '<p>No hay datos. Cambia algún filtro.</p>'; return; }
+    cont.innerHTML = '<p>Cargando desglose...</p>';
+    // Fase 2: aquí irán las tablas de desglose (ingresos, costos, gastos, gestores, productos, proveedores)
+    cont.innerHTML = '<p style="color:#999;">Desglose detallado: en construcción (Fase 2).</p>';
+}
+        
         
     </script>
 </body>
