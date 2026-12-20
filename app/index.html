@@ -221,25 +221,30 @@
     <div id="inventarioLista"></div>
 </div>
             
-    <!-- MAYOR DE PRODUCTOS -->
-    <div id="mayorScreen" class="hidden">
-        <h3>🗂️ Mayor de Productos</h3>
-        <div class="card" style="padding:10px;">
-            <div class="row-2">
-                <div>
-                    <label>Buscar (código, nombre):</label>
-                    <input type="text" id="buscarMayor" oninput="renderMayor()" placeholder="Código o nombre...">
-                </div>
-                <div>
-                    <label>Proveedor:</label>
-                    <select id="filtroMayorProveedor" onchange="renderMayor()"></select>
+<!-- MAYOR DE PRODUCTOS -->
+<div id="mayorScreen" class="hidden">
+    <h3>🗂️ Mayor de Productos</h3>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Buscar (código, nombre):</label>
+                <input type="text" id="buscarMayor" oninput="renderMayor()" placeholder="Código o nombre...">
+            </div>
+            <div>
+                <label>Proveedor:</label>
+                <div style="position:relative;">
+                    <input type="text" id="filtroMayorProveedorInput" placeholder="🔍 Escribe para buscar proveedor..." oninput="filtrarProveedoresMayor()" onfocus="mostrarListaProveedoresMayor()" autocomplete="off">
+                    <input type="hidden" id="filtroMayorProveedor" value="todos">
+                    <div id="filtroMayorProveedorLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
                 </div>
             </div>
-            <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormProductoMayor(null)">➕ Nuevo producto</button>
         </div>
-        <div class="totales-inv" id="totalesMayor"></div>
-        <div id="mayorLista"></div>
+        <button class="btn btn-success" style="padding:8px; font-size:0.9em;" onclick="abrirFormProductoMayor(null)">➕ Nuevo producto</button>
     </div>
+    <div class="totales-inv" id="totalesMayor"></div>
+    <div id="mayorLista"></div>
+</div>
+            
         <div id="cobrosScreen" class="hidden">
             <h3>💰 Cobros</h3>
             <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
@@ -1816,13 +1821,9 @@ document.addEventListener('click', (e) => {
 // ===== MAYOR DE PRODUCTOS =====
 async function renderMayor() {
     await cargarProveedoresCache();
-    const selProv = document.getElementById('filtroMayorProveedor');
-    if (selProv && selProv.options.length <= 1) {
-        selProv.innerHTML = '<option value="todos">Todos los proveedores</option>';
-        proveedoresCache.forEach(p => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; selProv.appendChild(o); });
-    }
     const q = (document.getElementById('buscarMayor').value || '').toLowerCase();
-    const provFiltro = selProv ? selProv.value : 'todos';
+    const selProv = document.getElementById('filtroMayorProveedor');
+    const provFiltro = (selProv && selProv.value) ? selProv.value : 'todos';
     let filtrados = productosCache.slice();
     if (q) filtrados = filtrados.filter(p => (p.codigo || '').toLowerCase().includes(q) || (p.nombre || '').toLowerCase().includes(q) || (p.descripcion || '').toLowerCase().includes(q));
     if (provFiltro !== 'todos') filtrados = filtrados.filter(p => p.proveedor_id === provFiltro);
@@ -2939,6 +2940,7 @@ document.addEventListener('click', (e) => {
         async function cargarTasaCambio() { const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1); 
         if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup); }
         cargarTasaCambio();
+        
 // ===== COMBOBOX PROVEEDOR EN INVENTARIO =====
 function mostrarListaProveedoresInv() {
     const lista = document.getElementById('filtroInvProveedorLista');
@@ -2995,6 +2997,62 @@ document.addEventListener('click', (e) => {
         lista.style.display = 'none';
     }
 });
+     // ===== COMBOBOX PROVEEDOR EN MAYOR DE PRODUCTOS =====
+function mostrarListaProveedoresMayor() {
+    const lista = document.getElementById('filtroMayorProveedorLista');
+    if (!lista) return;
+    renderListaProveedoresMayor();
+    lista.style.display = 'block';
+}
+function filtrarProveedoresMayor() {
+    renderListaProveedoresMayor();
+}
+function renderListaProveedoresMayor() {
+    const q = (document.getElementById('filtroMayorProveedorInput').value || '').toLowerCase();
+    const lista = document.getElementById('filtroMayorProveedorLista');
+    lista.innerHTML = '';
+    const filtrados = proveedoresCache.filter(p => (p.nombre || '').toLowerCase().includes(q));
+    if (q === '' || 'todos'.includes(q)) {
+        const divTodos = document.createElement('div');
+        divTodos.style.padding = '8px';
+        divTodos.style.cursor = 'pointer';
+        divTodos.style.borderBottom = '1px solid #eee';
+        divTodos.style.fontWeight = 'bold';
+        divTodos.innerText = 'Todos los proveedores';
+        divTodos.onclick = () => {
+            document.getElementById('filtroMayorProveedor').value = 'todos';
+            document.getElementById('filtroMayorProveedorInput').value = '';
+            document.getElementById('filtroMayorProveedorLista').style.display = 'none';
+            renderMayor();
+        };
+        lista.appendChild(divTodos);
+    }
+    if (filtrados.length === 0 && q !== '') {
+        lista.innerHTML += '<div style="padding:8px;color:#999;">Sin resultados</div>';
+        return;
+    }
+    filtrados.forEach(p => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = p.nombre;
+        div.onclick = () => {
+            document.getElementById('filtroMayorProveedor').value = p.id;
+            document.getElementById('filtroMayorProveedorInput').value = p.nombre;
+            document.getElementById('filtroMayorProveedorLista').style.display = 'none';
+            renderMayor();
+        };
+        lista.appendChild(div);
+    });
+}
+document.addEventListener('click', (e) => {
+    const lista = document.getElementById('filtroMayorProveedorLista');
+    const input = document.getElementById('filtroMayorProveedorInput');
+    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
+        lista.style.display = 'none';
+    }
+});   
         
     </script>
 </body>
