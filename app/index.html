@@ -3760,6 +3760,7 @@ async function renderReporteER() {
 
     // Guardar datos para el desglose y gráficos
     window._reporteData = { desde, hasta, modo, moneda, tasaActual, totalIngresosUSD, totalCostosUSD, totalGastosUSD, utilidadBruta, utilidadNeta, detalle };
+    renderGraficosReporte();
 }
 
 async function renderDesgloseReporte() {
@@ -3913,7 +3914,127 @@ async function renderDesgloseReporte() {
     }
 
     cont.innerHTML = html;
-}        
+}      
+
+// ===== GRÁFICOS DEL REPORTE =====
+let chartBarras = null;
+let chartTorta = null;
+
+function renderGraficosReporte() {
+    const cont = document.getElementById('repGraficos');
+    const data = window._reporteData;
+    if (!cont || !data) return;
+
+    const { modo, moneda, tasaActual, totalIngresosUSD, totalCostosUSD, totalGastosUSD, utilidadBruta, utilidadNeta } = data;
+    const factor = moneda === 'CUP' ? tasaActual : 1;
+    const fmt = (usd) => moneda === 'CUP' ? (usd * factor).toFixed(2) : usd.toFixed(2);
+    const etiquetaMoneda = moneda === 'CUP' ? 'CUP' : 'USD';
+
+    // Limpiar gráficos anteriores
+    if (chartBarras) { chartBarras.destroy(); chartBarras = null; }
+    if (chartTorta) { chartTorta.destroy(); chartTorta = null; }
+
+    cont.innerHTML = `
+        <div class="card" style="padding:10px;">
+            <h4 style="margin-top:0;">📊 Resumen gráfico (${etiquetaMoneda})</h4>
+            <canvas id="canvasBarras" height="200"></canvas>
+        </div>
+        <div class="card" style="padding:10px; margin-top:10px;">
+            <h4 style="margin-top:0;">🏭 Composición por proveedor</h4>
+            <canvas id="canvasTorta" height="200"></canvas>
+        </div>
+    `;
+
+    // Gráfico de barras
+    const ctxBarras = document.getElementById('canvasBarras').getContext('2d');
+    let labels, valores;
+    if (modo === 'er') {
+        labels = ['Ingresos', 'Costo', 'Util. Bruta', 'Gastos', 'Util. Neta'];
+        valores = [totalIngresosUSD, totalCostosUSD, utilidadBruta, totalGastosUSD, utilidadNeta].map(v => parseFloat(fmt(v)));
+    } else {
+        const flujoNeto = totalIngresosUSD - totalCostosUSD - totalGastosUSD;
+        labels = ['Cobros', 'Pagos', 'Gastos', 'Flujo Neto'];
+        valores = [totalIngresosUSD, totalCostosUSD, totalGastosUSD, flujoNeto].map(v => parseFloat(fmt(v)));
+    }
+    chartBarras = new Chart(ctxBarras, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [{
+                label: etiquetaMoneda,
+                data: valores,
+                backgroundColor: ['#2980b9', '#e74c3c', '#27ae60', '#f39c12', '#8e44ad']
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                y: { beginAtZero: true }
+            }
+        }
+    });
+
+    // Gráfico de torta (composición por proveedor)
+    renderTortaProveedores(data, etiquetaMoneda, fmt);
+}
+
+async function renderTortaProveedores(data, etiquetaMoneda, fmt) {
+    const { desde, hasta, tasaActual } = data;
+    const { data: facturas } = await db.from('facturas').select('id').gte('fecha', desde).lte('fecha', hasta).neq('estado', 'anulada');
+    const ids = (facturas || []).map(f => f.id);
+    const ctxTorta = document.getElementById('canvasTorta');
+    if (!ctxTorta) return;
+
+    if (ids.length === 0) {
+        ctxTorta.parentElement.innerHTML = '<h4 style="margin-top:0;">🏭 Composición por proveedor</h4><p style="color:#999;">Sin ventas en el período.</p>';
+        return;
+    }
+
+    const { data: detalles } = await db.from('factura_detalle').select('producto_id, cantidad, precio_unitario').in('factura_id', ids);
+    const prodIds = [...new Set((detalles || []).map(d => d.producto_id).filter(Boolean))];
+    const { data: prods } = await db.from('productos').select('id, proveedor_id').in('id', prodIds);
+    const prodProvMap = {};
+    (prods || []).forEach(p => prodProvMap[p.id] = p.proveedor_id);
+    const { data: provs } = await db.from('proveedores').select('id, nombre');
+    const provMap = {};
+    (provs || []).forEach(p => provMap[p.id] = p.nombre);
+    const porProv = {};
+    (detalles || []).forEach(d => {
+        const provId = prodProvMap[d.producto_id];
+        const provNombre = provMap[provId] || 'Sin proveedor';
+        if (!porProv[provNombre]) porProv[provNombre] = 0;
+        porProv[provNombre] += (d.precio_unitario || 0) * (d.cantidad || 0);
+    });
+
+    const labels = Object.keys(porProv);
+    const valores = labels.map(k => parseFloat(fmt(porProv[k])));
+
+    if (chartTorta) { chartTorta.destroy(); chartTorta = null; }
+    chartTorta = new Chart(ctxTorta.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+            labels,
+            datasets: [{
+                data: valores,
+                backgroundColor: ['#2980b9', '#27ae60', '#f39c12', '#e74c3c', '#8e44ad', '#16a085', '#d35400']
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom' },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => `${ctx.label}: ${etiquetaMoneda} ${ctx.parsed.toFixed(2)}`
+                    }
+                }
+            }
+        }
+    });
+}
         
     </script>
 </body>
