@@ -195,13 +195,16 @@
     <div class="totales-inv" id="totalesInv"></div>
     <div class="card" style="padding:10px;">
         <div class="row-2">
-            <div>
-                <label>Proveedor:</label>
-                <select id="filtroInvProveedor" onchange="renderInventario()">
-                    <option value="todos">Todos</option>
-                </select>
-            </div>
-            <div>
+<div>
+    <label>Proveedor:</label>
+    <div style="position:relative;">
+        <input type="text" id="filtroInvProveedorInput" placeholder="🔍 Escribe para buscar proveedor..." 
+            oninput="filtrarProveedoresInv()" onfocus="mostrarListaProveedoresInv()" autocomplete="off">
+        <input type="hidden" id="filtroInvProveedor" value="todos">
+        <div id="filtroInvProveedorLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; 
+            overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+    </div>
+</div>
                 <label>Tipo:</label>
                 <select id="filtroInvTipo" onchange="renderInventario()">
                     <option value="todos">Todos</option>
@@ -2941,6 +2944,64 @@ document.addEventListener('click', (e) => {
         async function cargarTasaCambio() { const { data } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1); 
         if (data && data[0]) localStorage.setItem('tasaCambio', data[0].tasa_usd_cup); }
         cargarTasaCambio();
+
+        // ===== COMBOBOX PROVEEDOR EN INVENTARIO =====
+function mostrarListaProveedoresInv() {
+    const lista = document.getElementById('filtroInvProveedorLista');
+    if (!lista) return;
+    renderListaProveedoresInv();
+    lista.style.display = 'block';
+}
+function filtrarProveedoresInv() {
+    renderListaProveedoresInv();
+}
+function renderListaProveedoresInv() {
+    const q = (document.getElementById('filtroInvProveedorInput').value || '').toLowerCase();
+    const lista = document.getElementById('filtroInvProveedorLista');
+    lista.innerHTML = '';
+    const filtrados = proveedoresCache.filter(p => (p.nombre || '').toLowerCase().includes(q));
+    // Opción "Todos"
+    if (q === '' || 'todos'.includes(q)) {
+        const divTodos = document.createElement('div');
+        divTodos.style.padding = '8px';
+        divTodos.style.cursor = 'pointer';
+        divTodos.style.borderBottom = '1px solid #eee';
+        divTodos.style.fontWeight = 'bold';
+        divTodos.innerText = 'Todos los proveedores';
+        divTodos.onclick = () => {
+            document.getElementById('filtroInvProveedor').value = 'todos';
+            document.getElementById('filtroInvProveedorInput').value = '';
+            document.getElementById('filtroInvProveedorLista').style.display = 'none';
+            renderInventario();
+        };
+        lista.appendChild(divTodos);
+    }
+    if (filtrados.length === 0 && q !== '') {
+        lista.innerHTML += '<div style="padding:8px;color:#999;">Sin resultados</div>';
+        return;
+    }
+    filtrados.forEach(p => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = p.nombre;
+        div.onclick = () => {
+            document.getElementById('filtroInvProveedor').value = p.id;
+            document.getElementById('filtroInvProveedorInput').value = p.nombre;
+            document.getElementById('filtroInvProveedorLista').style.display = 'none';
+            renderInventario();
+        };
+        lista.appendChild(div);
+    });
+}
+document.addEventListener('click', (e) => {
+    const lista = document.getElementById('filtroInvProveedorLista');
+    const input = document.getElementById('filtroInvProveedorInput');
+    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
+        lista.style.display = 'none';
+    }
+});
     </script>
 </body>
 </html>
