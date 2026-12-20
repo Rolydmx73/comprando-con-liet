@@ -111,7 +111,7 @@
                     <div class="menu-item" onclick="showScreen('comprasScreen')"><span class="icon">🚚</span>Compras</div>
                     <div class="menu-item" onclick="showScreen('reportesScreen')"><span class="icon">📊</span>Reportes</div>
                     <div class="menu-item" onclick="showScreen('mayorScreen')"><span class="icon">🗂️</span>Mayor Productos</div>
-                    <div class="menu-item" onclick="showScreen('consignacionScreen')"><span class="icon">🔄</span>Consignación</div>
+                    <div class="menu-item" onclick="showScreen('')"><span class="icon">🔄</span>Consignación</div>
                     <div class="menu-item" onclick="showScreen('estadoConsigScreen')"><span class="icon">📊</span>Estado Consig.</div>
                 </div>
                 <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
@@ -273,18 +273,20 @@
      <h3>Reportes</h3>
      <p>Módulo en construcción...</p>
       </div>
-       <!-- CONSIGNACIÓN -->
-    <div id="consignacionScreen" class="hidden">
-        <h3>🔄 Control de Consignación</h3>
-            <div class="card" style="padding:10px;">
-            <label>Filtrar por proveedor:</label>
-            <select id="consigProveedor" onchange="renderConsignacion()">
-            <option value="todos">Todos los proveedores</option>
-        </select>
+<!-- CONSIGNACIÓN -->
+<div id="consignacionScreen" class="hidden">
+    <h3>🔄 Control de Consignación</h3>
+    <div class="card" style="padding:10px;">
+        <label>Filtrar por proveedor:</label>
+        <div style="position:relative;">
+            <input type="text" id="consigProveedorInput" placeholder="🔍 Escribe para buscar proveedor..." oninput="filtrarProveedoresConsig()" onfocus="mostrarListaProveedoresConsig()" autocomplete="off">
+            <input type="hidden" id="consigProveedor" value="todos">
+            <div id="consigProveedorLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
         </div>
-        <div class="totales-inv" id="totalesConsig"></div>
-        <div id="consignacionLista"></div>
-    </div> 
+    </div>
+    <div class="totales-inv" id="totalesConsig"></div>
+    <div id="consignacionLista"></div>
+</div>
        <!-- ESTADO DE CONSIGNACIÓN POR PRODUCTO -->
 <div id="estadoConsigScreen" class="hidden">
     <h3>📊 Estado de Consignación</h3>
@@ -2614,22 +2616,14 @@ async function renderConsignacion() {
 
     await cargarProveedoresCache();
     const sel = document.getElementById('consigProveedor');
-    if (sel && sel.options.length <= 1) {
-        proveedoresCache.forEach(p => {
-            const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; sel.appendChild(o);
-        });
-    }
-    const provFiltro = sel ? sel.value : 'todos';
+    const provFiltro = (sel && sel.value) ? sel.value : 'todos';
 
-    // Productos en consignación (tipo_propiedad = consignacion)
     let consignados = productosCache.filter(p => p.tipo_propiedad === 'consignacion' && (p.stock_actual || 0) >= 0);
     if (provFiltro !== 'todos') consignados = consignados.filter(p => p.proveedor_id === provFiltro);
 
-    // Calcular totales
     const totalUnidades = consignados.reduce((s, p) => s + (p.stock_actual || 0), 0);
     const totalCosto = consignados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
 
-    // Buscar CxP generadas por consignación
     const { data: cxpConsig } = await db.from('compras').select('*').eq('tipo_pago', 'consignacion').eq('estado', 'pendiente');
     const totalCxP = (cxpConsig || []).reduce((s, c) => s + (parseFloat(c.total) || 0), 0);
 
@@ -2664,20 +2658,7 @@ async function renderConsignacion() {
         `;
         cont.appendChild(div);
     });
-}    
-    async function devolverConsignacion(productoId, cantidad) {
-    const prod = productosCache.find(p => p.id === productoId);
-    if (!prod) return;
-    if ((prod.stock_actual || 0) < cantidad) { alert('Stock insuficiente'); return; }
-    await db.from('productos').update({ stock_actual: (prod.stock_actual || 0) - cantidad }).eq('id', productoId);
-    await db.from('movimientos_inventario').insert([{
-        producto_id: productoId, tipo: 'devolucion_proveedor', cantidad: -cantidad,
-        motivo: `Devolución consignación a ${proveedoresCache.find(p => p.id === prod.proveedor_id)?.nombre || 'proveedor'}`
-    }]);
-    showToast('Devolución registrada');
-    await cargarDatosIniciales();
-    renderConsignacion();
-} 
+}
         // ===== ESTADO DE CONSIGNACIÓN POR PRODUCTO =====
 async function renderEstadoConsignacion() {
     const cont = document.getElementById('estadoConsigLista'); if (!cont) return;
@@ -3053,6 +3034,63 @@ document.addEventListener('click', (e) => {
         lista.style.display = 'none';
     }
 });   
+
+ // ===== COMBOBOX PROVEEDOR EN CONSIGNACIÓN =====
+function mostrarListaProveedoresConsig() {
+    const lista = document.getElementById('consigProveedorLista');
+    if (!lista) return;
+    renderListaProveedoresConsig();
+    lista.style.display = 'block';
+}
+function filtrarProveedoresConsig() {
+    renderListaProveedoresConsig();
+}
+function renderListaProveedoresConsig() {
+    const q = (document.getElementById('consigProveedorInput').value || '').toLowerCase();
+    const lista = document.getElementById('consigProveedorLista');
+    lista.innerHTML = '';
+    const filtrados = proveedoresCache.filter(p => (p.nombre || '').toLowerCase().includes(q));
+    if (q === '' || 'todos'.includes(q)) {
+        const divTodos = document.createElement('div');
+        divTodos.style.padding = '8px';
+        divTodos.style.cursor = 'pointer';
+        divTodos.style.borderBottom = '1px solid #eee';
+        divTodos.style.fontWeight = 'bold';
+        divTodos.innerText = 'Todos los proveedores';
+        divTodos.onclick = () => {
+            document.getElementById('consigProveedor').value = 'todos';
+            document.getElementById('consigProveedorInput').value = '';
+            document.getElementById('consigProveedorLista').style.display = 'none';
+            renderConsignacion();
+        };
+        lista.appendChild(divTodos);
+    }
+    if (filtrados.length === 0 && q !== '') {
+        lista.innerHTML += '<div style="padding:8px;color:#999;">Sin resultados</div>';
+        return;
+    }
+    filtrados.forEach(p => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = p.nombre;
+        div.onclick = () => {
+            document.getElementById('consigProveedor').value = p.id;
+            document.getElementById('consigProveedorInput').value = p.nombre;
+            document.getElementById('consigProveedorLista').style.display = 'none';
+            renderConsignacion();
+        };
+        lista.appendChild(div);
+    });
+}
+document.addEventListener('click', (e) => {
+    const lista = document.getElementById('consigProveedorLista');
+    const input = document.getElementById('consigProveedorInput');
+    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
+        lista.style.display = 'none';
+    }
+});       
         
     </script>
 </body>
