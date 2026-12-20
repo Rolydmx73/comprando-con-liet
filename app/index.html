@@ -928,12 +928,6 @@ async function verificarAnticiposCliente() {
 
 async function renderInventario() {
     await cargarProveedoresCache();
-    const selProv = document.getElementById('filtroInvProveedor');
-    if (selProv && selProv.options.length <= 1) {
-        proveedoresCache.forEach(p => {
-            const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre; selProv.appendChild(o);
-        });
-    }
 
     const q = (document.getElementById('buscarInv').value || '').toLowerCase();
     const provFiltro = selProv ? selProv.value : 'todos';
