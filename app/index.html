@@ -3767,10 +3767,153 @@ async function renderDesgloseReporte() {
     const data = window._reporteData;
     if (!data) { cont.innerHTML = '<p>No hay datos. Cambia algún filtro.</p>'; return; }
     cont.innerHTML = '<p>Cargando desglose...</p>';
-    // Fase 2: aquí irán las tablas de desglose (ingresos, costos, gastos, gestores, productos, proveedores)
-    cont.innerHTML = '<p style="color:#999;">Desglose detallado: en construcción (Fase 2).</p>';
-}
-        
+
+    const { desde, hasta, modo, moneda, tasaActual } = data;
+    const factor = moneda === 'CUP' ? tasaActual : 1;
+    const fmt = (usd) => moneda === 'CUP' ? `${(usd * factor).toFixed(2)} CUP` : `$${usd.toFixed(2)}`;
+
+    let html = '';
+
+    // ===== 1. DESGLOSE DE INGRESOS =====
+    html += `<h4>📥 Ingresos ${modo === 'er' ? '(facturado)' : '(cobrado)'}</h4>`;
+    if (data.detalle.ingresos.length === 0) {
+        html += '<p style="color:#999;">Sin ingresos en el período.</p>';
+    } else {
+        html += '<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cliente</th><th>Monto</th></tr></thead><tbody>';
+        data.detalle.ingresos.forEach(i => {
+            html += `<tr><td>${i.fecha || '—'}</td><td>${i.tipo || '—'}</td><td>${i.cliente || '—'}</td><td>${fmt(i.montoUSD)}</td></tr>`;
+        });
+        html += `</tbody></table><p style="text-align:right;font-weight:bold;margin-top:5px;">Total: ${fmt(data.totalIngresosUSD)}</p>`;
+    }
+
+    // ===== 2. DESGLOSE DE COSTOS / PAGOS =====
+    html += `<h4>📤 ${modo === 'er' ? 'Costo de lo vendido' : 'Pagos a proveedores'}</h4>`;
+    if (data.detalle.costos.length === 0) {
+        html += '<p style="color:#999;">Sin registros en el período.</p>';
+    } else if (modo === 'er') {
+        // Agrupar por tipo (Propio / Consignación)
+        const porTipo = {};
+        data.detalle.costos.forEach(c => {
+            porTipo[c.tipo] = (porTipo[c.tipo] || 0) + c.montoUSD;
+        });
+        html += '<table class="kardex-table"><thead><tr><th>Tipo</th><th>Total</th></tr></thead><tbody>';
+        Object.keys(porTipo).forEach(t => {
+            html += `<tr><td>${t}</td><td>${fmt(porTipo[t])}</td></tr>`;
+        });
+        html += `</tbody></table><p style="text-align:right;font-weight:bold;margin-top:5px;">Total: ${fmt(data.totalCostosUSD)}</p>`;
+    } else {
+        html += '<table class="kardex-table"><thead><tr><th>Proveedor</th><th>Tipo</th><th>Monto</th></tr></thead><tbody>';
+        data.detalle.costos.forEach(p => {
+            html += `<tr><td>${p.proveedor || '—'}</td><td>${p.tipo || '—'}</td><td>${fmt(p.montoUSD)}</td></tr>`;
+        });
+        html += `</tbody></table><p style="text-align:right;font-weight:bold;margin-top:5px;">Total: ${fmt(data.totalCostosUSD)}</p>`;
+    }
+
+    // ===== 3. DESGLOSE DE GASTOS POR TIPO =====
+    html += `<h4>💸 Gastos por tipo</h4>`;
+    if (data.detalle.gastos.length === 0) {
+        html += '<p style="color:#999;">Sin gastos en el período.</p>';
+    } else {
+        const porTipoGasto = {};
+        data.detalle.gastos.forEach(g => {
+            porTipoGasto[g.tipo || 'Sin tipo'] = (porTipoGasto[g.tipo || 'Sin tipo'] || 0) + g.montoUSD;
+        });
+        html += '<table class="kardex-table"><thead><tr><th>Tipo de gasto</th><th>Total</th></tr></thead><tbody>';
+        Object.keys(porTipoGasto).forEach(t => {
+            html += `<tr><td>${t}</td><td>${fmt(porTipoGasto[t])}</td></tr>`;
+        });
+        html += `</tbody></table><p style="text-align:right;font-weight:bold;margin-top:5px;">Total: ${fmt(data.totalGastosUSD)}</p>`;
+    }
+
+    // ===== 4. DESGLOSE POR GESTOR =====
+    html += `<h4>🎯 Ventas por gestor</h4>`;
+    const { data: facturasPeriodo } = await db.from('facturas').select('gestor_codigo, comision_gestor, total, moneda, tasa_cambio, estado').gte('fecha', desde).lte('fecha', hasta).neq('estado', 'anulada');
+    const porGestor = {};
+    (facturasPeriodo || []).forEach(f => {
+        const g = f.gestor_codigo || 'SIN GESTOR';
+        if (!porGestor[g]) porGestor[g] = { ventasUSD: 0, comisionUSD: 0, cantidad: 0 };
+        const monto = parseFloat(f.total || 0);
+        const montoUSD = f.moneda === 'CUP' ? monto / (f.tasa_cambio || tasaActual) : monto;
+        porGestor[g].ventasUSD += montoUSD;
+        porGestor[g].comisionUSD += parseFloat(f.comision_gestor || 0);
+        porGestor[g].cantidad++;
+    });
+    if (Object.keys(porGestor).length === 0) {
+        html += '<p style="color:#999;">Sin ventas por gestor en el período.</p>';
+    } else {
+        html += '<table class="kardex-table"><thead><tr><th>Gestor</th><th>Facturas</th><th>Ventas</th><th>Comisión</th></tr></thead><tbody>';
+        Object.keys(porGestor).forEach(g => {
+            const d = porGestor[g];
+            html += `<tr><td>${g}</td><td>${d.cantidad}</td><td>${fmt(d.ventasUSD)}</td><td>${fmt(d.comisionUSD)}</td></tr>`;
+        });
+        html += '</tbody></table>';
+    }
+
+    // ===== 5. TOP PRODUCTOS =====
+    html += `<h4>🏆 Top productos vendidos</h4>`;
+    const { data: facturasIds } = await db.from('facturas').select('id').gte('fecha', desde).lte('fecha', hasta).neq('estado', 'anulada');
+    const ids = (facturasIds || []).map(f => f.id);
+    if (ids.length === 0) {
+        html += '<p style="color:#999;">Sin productos vendidos en el período.</p>';
+    } else {
+        const { data: detalles } = await db.from('factura_detalle').select('producto_id, cantidad, precio_unitario, costo_unitario').in('factura_id', ids);
+        const porProd = {};
+        (detalles || []).forEach(d => {
+            if (!d.producto_id) return;
+            if (!porProd[d.producto_id]) porProd[d.producto_id] = { cantidad: 0, ventaUSD: 0, costoUSD: 0 };
+            porProd[d.producto_id].cantidad += d.cantidad || 0;
+            porProd[d.producto_id].ventaUSD += (d.precio_unitario || 0) * (d.cantidad || 0);
+            porProd[d.producto_id].costoUSD += (d.costo_unitario || 0) * (d.cantidad || 0);
+        });
+        const prodIds = Object.keys(porProd);
+        const { data: prods } = await db.from('productos').select('id, codigo, nombre, proveedor_id').in('id', prodIds);
+        const prodMap = {};
+        (prods || []).forEach(p => prodMap[p.id] = p);
+        const { data: provs } = await db.from('proveedores').select('id, nombre');
+        const provMap = {};
+        (provs || []).forEach(p => provMap[p.id] = p.nombre);
+        const listaProd = prodIds.map(id => ({ ...porProd[id], id, prod: prodMap[id] })).sort((a, b) => b.ventaUSD - a.ventaUSD);
+        html += '<table class="kardex-table"><thead><tr><th>Código</th><th>Producto</th><th>Proveedor</th><th>Cant.</th><th>Venta</th><th>Utilidad</th></tr></thead><tbody>';
+        listaProd.forEach(x => {
+            const p = x.prod || {};
+            const prov = provMap[p.proveedor_id] || '—';
+            const util = x.ventaUSD - x.costoUSD;
+            html += `<tr><td>${p.codigo || 's/c'}</td><td>${p.nombre || '—'}</td><td>${prov}</td><td>${x.cantidad}</td><td>${fmt(x.ventaUSD)}</td><td>${fmt(util)}</td></tr>`;
+        });
+        html += '</tbody></table>';
+    }
+
+    // ===== 6. COMPOSICIÓN POR PROVEEDOR =====
+    html += `<h4>🏭 Composición de ventas por proveedor</h4>`;
+    if (ids.length === 0) {
+        html += '<p style="color:#999;">Sin ventas en el período.</p>';
+    } else {
+        const { data: detalles2 } = await db.from('factura_detalle').select('producto_id, cantidad, precio_unitario').in('factura_id', ids);
+        const prodIds2 = [...new Set((detalles2 || []).map(d => d.producto_id).filter(Boolean))];
+        const { data: prods2 } = await db.from('productos').select('id, proveedor_id').in('id', prodIds2);
+        const prodProvMap = {};
+        (prods2 || []).forEach(p => prodProvMap[p.id] = p.proveedor_id);
+        const { data: provs2 } = await db.from('proveedores').select('id, nombre');
+        const provMap2 = {};
+        (provs2 || []).forEach(p => provMap2[p.id] = p.nombre);
+        const porProv = {};
+        (detalles2 || []).forEach(d => {
+            const provId = prodProvMap[d.producto_id];
+            const provNombre = provMap2[provId] || 'Sin proveedor';
+            if (!porProv[provNombre]) porProv[provNombre] = 0;
+            porProv[provNombre] += (d.precio_unitario || 0) * (d.cantidad || 0);
+        });
+        const totalVentas = Object.values(porProv).reduce((s, v) => s + v, 0);
+        html += '<table class="kardex-table"><thead><tr><th>Proveedor</th><th>Ventas</th><th>% del total</th></tr></thead><tbody>';
+        Object.keys(porProv).sort((a, b) => porProv[b] - porProv[a]).forEach(prov => {
+            const pct = totalVentas > 0 ? ((porProv[prov] / totalVentas) * 100).toFixed(1) : 0;
+            html += `<tr><td>${prov}</td><td>${fmt(porProv[prov])}</td><td>${pct}%</td></tr>`;
+        });
+        html += '</tbody></table>';
+    }
+
+    cont.innerHTML = html;
+}        
         
     </script>
 </body>
