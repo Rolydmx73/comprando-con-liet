@@ -275,6 +275,7 @@
     <h3>📊 Reportes</h3>
     <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
         <button class="btn btn-primary" style="flex:1; margin:0;" onclick="mostrarReporteER()">📈 Estado de Resultados / Flujo</button>
+        <button class="btn btn-warning" style="flex:1; margin:0;" onclick="mostrarReporteCx()">💰 CxC y CxP</button>
     </div>
 
     <div id="reporteERCont">
@@ -315,6 +316,49 @@
         <div id="repDesglose" class="hidden" style="margin-top:10px;"></div>
 
         <div id="repGraficos" style="margin-top:15px;"></div>
+        <div id="reporteCxCont" class="hidden">
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Tipo:</label>
+                <select id="cxTipo" onchange="renderReporteCx()">
+                    <option value="cxc">CxC (por cobrar)</option>
+                    <option value="cxp">CxP (por pagar)</option>
+                </select>
+            </div>
+            <div>
+                <label>Cliente/Proveedor:</label>
+                <div style="position:relative;">
+                    <input type="text" id="cxFiltroInput" placeholder="🔍 Escribe para buscar..." oninput="filtrarCxFiltro()" onfocus="mostrarCxFiltro()" autocomplete="off">
+                    <input type="hidden" id="cxFiltroId" value="todos">
+                    <div id="cxFiltroLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+                </div>
+            </div>
+        </div>
+        <div class="row-2">
+            <div>
+                <label>Desde:</label>
+                <input type="date" id="cxDesde" onchange="renderReporteCx()">
+            </div>
+            <div>
+                <label>Hasta:</label>
+                <input type="date" id="cxHasta" onchange="renderReporteCx()">
+            </div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosCx()">🗑️ Limpiar filtros</button>
+    </div>
+
+    <h4 id="cxTitulo">💰 Cuentas por Cobrar (CxC)</h4>
+    <div class="totales-inv" id="cxTotales"></div>
+
+    <div class="card" style="padding:10px; margin-top:10px;">
+        <h4 style="margin-top:0;">📊 Edades de las cuentas</h4>
+        <div class="totales-inv" id="cxEdades"></div>
+    </div>
+
+    <button class="btn btn-secondary" style="margin-top:10px;" onclick="toggleDetalleCx()">🔎 Ver detalle</button>
+    <div id="cxDetalle" class="hidden" style="margin-top:10px;"></div>
+</div>
         <button class="btn btn-success" style="margin-top:10px;" onclick="exportarReporteCSV()">📥 Exportar CSV</button>
     </div>
 </div>
@@ -4198,8 +4242,219 @@ async function exportarReporteCSV() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     showToast('Reporte exportado');
-}        
+}   
         
+// ===== REPORTE CxC / CxP =====
+function mostrarReporteER() {
+    document.getElementById('reporteERCont').classList.remove('hidden');
+    document.getElementById('reporteCxCont').classList.add('hidden');
+}
+
+function mostrarReporteCx() {
+    document.getElementById('reporteERCont').classList.add('hidden');
+    document.getElementById('reporteCxCont').classList.remove('hidden');
+    // Inicializar fechas si están vacías
+    if (!document.getElementById('cxDesde').value) {
+        const hoy = new Date();
+        const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+        document.getElementById('cxDesde').value = primerDia.toISOString().split('T')[0];
+    }
+    if (!document.getElementById('cxHasta').value) {
+        document.getElementById('cxHasta').value = new Date().toISOString().split('T')[0];
+    }
+    renderReporteCx();
+}
+
+function limpiarFiltrosCx() {
+    document.getElementById('cxTipo').value = 'cxc';
+    document.getElementById('cxFiltroId').value = 'todos';
+    document.getElementById('cxFiltroInput').value = '';
+    document.getElementById('cxDesde').value = '';
+    document.getElementById('cxHasta').value = '';
+    renderReporteCx();
+}
+
+function toggleDetalleCx() {
+    const d = document.getElementById('cxDetalle');
+    d.classList.toggle('hidden');
+    if (!d.classList.contains('hidden')) renderDetalleCx();
+}
+
+function mostrarCxFiltro() {
+    const lista = document.getElementById('cxFiltroLista');
+    if (!lista) return;
+    renderCxFiltroLista();
+    lista.style.display = 'block';
+}
+function filtrarCxFiltro() {
+    renderCxFiltroLista();
+}
+function renderCxFiltroLista() {
+    const tipo = document.getElementById('cxTipo').value;
+    const q = (document.getElementById('cxFiltroInput').value || '').toLowerCase();
+    const lista = document.getElementById('cxFiltroLista');
+    lista.innerHTML = '';
+    const cache = tipo === 'cxc' ? clientesCache : proveedoresCache;
+    if (q === '' || 'todos'.includes(q)) {
+        const divTodos = document.createElement('div');
+        divTodos.style.padding = '8px';
+        divTodos.style.cursor = 'pointer';
+        divTodos.style.borderBottom = '1px solid #eee';
+        divTodos.style.fontWeight = 'bold';
+        divTodos.innerText = tipo === 'cxc' ? 'Todos los clientes' : 'Todos los proveedores';
+        divTodos.onclick = () => {
+            document.getElementById('cxFiltroId').value = 'todos';
+            document.getElementById('cxFiltroInput').value = '';
+            document.getElementById('cxFiltroLista').style.display = 'none';
+            renderReporteCx();
+        };
+        lista.appendChild(divTodos);
+    }
+    cache.filter(c => (c.nombre || '').toLowerCase().includes(q)).forEach(c => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = c.nombre;
+        div.onclick = () => {
+            document.getElementById('cxFiltroId').value = c.id;
+            document.getElementById('cxFiltroInput').value = c.nombre;
+            document.getElementById('cxFiltroLista').style.display = 'none';
+            renderReporteCx();
+        };
+        lista.appendChild(div);
+    });
+}
+
+async function renderReporteCx() {
+    const tipo = document.getElementById('cxTipo').value;
+    const desde = document.getElementById('cxDesde').value;
+    const hasta = document.getElementById('cxHasta').value;
+    const filtroId = document.getElementById('cxFiltroId').value;
+    const titulo = document.getElementById('cxTitulo');
+    const totalesEl = document.getElementById('cxTotales');
+    const edadesEl = document.getElementById('cxEdades');
+
+    titulo.innerText = tipo === 'cxc' ? '💰 Cuentas por Cobrar (CxC)' : '💰 Cuentas por Pagar (CxP)';
+    totalesEl.innerHTML = '<p>Cargando...</p>';
+    edadesEl.innerHTML = '';
+
+    // Tasa actual
+    let tasaActual = getTasaCambio();
+    const { data: tasas } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
+    if (tasas && tasas[0]) tasaActual = parseFloat(tasas[0].tasa_usd_cup);
+
+    const hoy = new Date();
+    let registros = [];
+
+    if (tipo === 'cxc') {
+        // Facturas emitidas o parciales con saldo pendiente
+        let query = db.from('facturas').select('*').in('estado', ['emitida', 'parcial']);
+        if (desde) query = query.gte('fecha', desde);
+        if (hasta) query = query.lte('fecha', hasta);
+        if (filtroId !== 'todos') query = query.eq('cliente_id', filtroId);
+        const { data: facturas } = await query.order('fecha', { ascending: true });
+
+        for (const f of (facturas || [])) {
+            const { data: cobs } = await db.from('cobros').select('monto, moneda, tasa_cambio').eq('factura_id', f.id);
+            let pagadoUSD = 0;
+            (cobs || []).forEach(c => { pagadoUSD += c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto; });
+            const totalUSD = f.moneda === 'CUP' ? f.total / (f.tasa_cambio || 970) : f.total;
+            const saldo = totalUSD - pagadoUSD;
+            if (saldo <= 0.01) continue;
+            const fechaFact = new Date(f.fecha);
+            const dias = Math.floor((hoy - fechaFact) / (1000 * 60 * 60 * 24));
+            registros.push({
+                id: f.id, numero: f.numero, fecha: f.fecha, nombre: f.cliente_nombre || 'CLIENTE TIENDA',
+                saldoUSD: saldo, totalUSD: totalUSD, dias, moneda: f.moneda, tasa: f.tasa_cambio
+            });
+        }
+    } else {
+        // CxP: compras pendientes o parciales (IR y CxP consignación)
+        let query = db.from('compras').select('*').in('estado', ['pendiente', 'parcial']);
+        if (desde) query = query.gte('fecha', desde);
+        if (hasta) query = query.lte('fecha', hasta);
+        if (filtroId !== 'todos') query = query.eq('proveedor_id', filtroId);
+        const { data: compras } = await query.order('fecha', { ascending: true });
+
+        for (const c of (compras || [])) {
+            const { data: pagos } = await db.from('pagos_proveedor').select('monto, moneda, tasa_cambio').eq('compra_id', c.id);
+            let pagadoUSD = 0;
+            (pagos || []).forEach(p => { pagadoUSD += p.moneda === 'CUP' ? p.monto / (p.tasa_cambio || 970) : p.monto; });
+            const totalUSD = c.moneda === 'CUP' ? c.total / (c.tasa_cambio || 970) : c.total;
+            const saldo = totalUSD - pagadoUSD;
+            if (saldo <= 0.01) continue;
+            const fechaComp = new Date(c.fecha);
+            const dias = Math.floor((hoy - fechaComp) / (1000 * 60 * 60 * 24));
+            registros.push({
+                id: c.id, numero: c.numero, fecha: c.fecha, nombre: c.proveedor_nombre || '—',
+                saldoUSD: saldo, totalUSD: totalUSD, dias, moneda: c.moneda, tasa: c.tasa_cambio
+            });
+        }
+    }
+
+    // Ordenar por días descendente (más viejas arriba)
+    registros.sort((a, b) => b.dias - a.dias);
+
+    const totalSaldoUSD = registros.reduce((s, r) => s + r.saldoUSD, 0);
+    totalesEl.innerHTML = `
+        <div><span class="num">${registros.length}</span><span class="lbl">Cuentas pendientes</span></div>
+        <div><span class="num">$${totalSaldoUSD.toFixed(2)}</span><span class="lbl">Saldo total USD</span></div>
+        <div><span class="num">${(totalSaldoUSD * tasaActual).toFixed(2)}</span><span class="lbl">Equiv. CUP (tasa actual)</span></div>
+    `;
+
+    // Edades
+    const edades = { '0-30': 0, '31-60': 0, '61-90': 0, '>90': 0 };
+    registros.forEach(r => {
+        if (r.dias <= 30) edades['0-30'] += r.saldoUSD;
+        else if (r.dias <= 60) edades['31-60'] += r.saldoUSD;
+        else if (r.dias <= 90) edades['61-90'] += r.saldoUSD;
+        else edades['>90'] += r.saldoUSD;
+    });
+    edadesEl.innerHTML = `
+        <div><span class="num">$${edades['0-30'].toFixed(2)}</span><span class="lbl">0-30 días</span></div>
+        <div><span class="num">$${edades['31-60'].toFixed(2)}</span><span class="lbl">31-60 días</span></div>
+        <div><span class="num">$${edades['61-90'].toFixed(2)}</span><span class="lbl">61-90 días</span></div>
+        <div><span class="num" style="color:#e74c3c;">$${edades['>90'].toFixed(2)}</span><span class="lbl">>90 días</span></div>
+    `;
+
+    window._cxData = { tipo, registros, tasaActual, totalSaldoUSD };
+    // Si el detalle está visible, refrescarlo
+    const det = document.getElementById('cxDetalle');
+    if (det && !det.classList.contains('hidden')) renderDetalleCx();
+}
+
+function renderDetalleCx() {
+    const cont = document.getElementById('cxDetalle');
+    const data = window._cxData;
+    if (!data) return;
+    const { tipo, registros } = data;
+    if (registros.length === 0) { cont.innerHTML = '<p style="color:#999;">Sin cuentas pendientes.</p>'; return; }
+
+    let html = '<table class="kardex-table"><thead><tr><th>Fecha</th><th>Número</th><th>' + (tipo === 'cxc' ? 'Cliente' : 'Proveedor') + '</th><th>Saldo USD</th><th>Días</th><th>Edad</th></tr></thead><tbody>';
+    registros.forEach(r => {
+        let edadTxt = r.dias <= 30 ? '🟢 0-30' : (r.dias <= 60 ? '🟡 31-60' : (r.dias <= 90 ? '🟠 61-90' : '🔴 >90'));
+        html += `<tr>
+            <td>${r.fecha}</td>
+            <td>${r.numero}</td>
+            <td>${r.nombre}</td>
+            <td>$${r.saldoUSD.toFixed(2)}</td>
+            <td>${r.dias}</td>
+            <td>${edadTxt}</td>
+        </tr>`;
+    });
+    html += '</tbody></table>';
+    cont.innerHTML = html;
+}
+
+// Listener global para ocultar lista de Cx
+document.addEventListener('click', (e) => {
+    const lista = document.getElementById('cxFiltroLista');
+    const input = document.getElementById('cxFiltroInput');
+    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
+        lista.style.display = 'none';
+    }
+});        
     </script>
 </body>
 </html>
