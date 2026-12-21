@@ -2269,7 +2269,25 @@ async function guardarRecepcion() {
         if (item.producto_id) {
             const prod = productosCache.find(p => p.id === item.producto_id);
             if (prod) {
-                const update = { stock_actual: (prod.stock_actual || 0) + item.cantidad, costo_usd: item.costo };
+                // Consultar existencias actuales en Supabase
+const { data: productoActual, error: errorConsulta } = await db
+    .from('productos')
+    .select('stock_actual')
+    .eq('id', prod.id)
+    .single();
+
+if (errorConsulta || !productoActual) {
+    alert('Error consultando stock de ' + prod.nombre);
+    return;
+}
+
+// Calcular nuevas existencias
+const stockNuevo = (productoActual.stock_actual || 0) + item.cantidad;
+
+const update = {
+    stock_actual: stockNuevo,
+    costo_usd: item.costo
+};
                 if (tipoPago === 'consignacion') { update.tipo_propiedad = 'consignacion'; update.proveedor_id = proveedorId; }
                 await db.from('productos').update(update).eq('id', prod.id);
                 await db.from('movimientos_inventario').insert([{ producto_id: prod.id, tipo: 'entrada_compra', cantidad: item.cantidad, motivo: `Recepción ${numero}`, referencia_id: compraId }]);
