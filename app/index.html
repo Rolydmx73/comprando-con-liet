@@ -2419,7 +2419,26 @@ async function abrirDetalleRecepcion(compraId) {
 }
 function cerrarModalDetalleCompra() { document.getElementById('modalDetalleCompra').classList.add('hidden'); }
 async function anularRecepcion(compraId, c) {
-    if (!confirm(`¿Anular la recepción ${c.numero}? Se devolverá el stock.`)) return;
+
+    // Consultar el estado real de la recepción
+    const { data: compra, error } = await db
+        .from('compras')
+        .select('estado, numero')
+        .eq('id', compraId)
+        .single();
+
+    if (error || !compra) {
+        alert('Error al verificar la recepción.');
+        return;
+    }
+
+    // Impedir anular una recepción ya anulada
+    if (compra.estado === 'anulada') {
+        alert('⛔ Esta recepción ya está anulada. No se modificará el inventario.');
+        return;
+    }
+
+    if (!confirm(`¿Anular la recepción ${compra.numero}? Se devolverá el stock.`)) return;
     const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', compraId);
     for (const d of (detalle || [])) {
         if (d.producto_id) {
