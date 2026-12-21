@@ -115,6 +115,7 @@
                     <div class="menu-item" onclick="showScreen('consignacionScreen')"><span class="icon">🔄</span>Consignación</div>
                     <div class="menu-item" onclick="showScreen('estadoConsigScreen')"><span class="icon">📊</span>Estado Consig.</div>
                     <div class="menu-item" onclick="showScreen('gastosScreen')"><span class="icon">💸</span>Gastos</div>
+                    <div class="menu-item" onclick="showScreen('desgloseScreen')"><span class="icon">💵</span>Desglose Efectivo</div>
                 </div>
                 <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
             </div>
@@ -468,6 +469,49 @@
     <div class="totales-inv" id="totalesGastos"></div>
     <div id="gastosLista"></div>
 </div>
+<!-- DESGLOSE DE EFECTIVO -->
+<div id="desgloseScreen" class="hidden">
+    <h3>💵 Desglose de Efectivo</h3>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Fecha:</label>
+                <input type="date" id="desgFecha">
+            </div>
+            <div>
+                <label>Moneda:</label>
+                <select id="desgMoneda" onchange="renderDesgloseForm()">
+                    <option value="USD">USD</option>
+                    <option value="CUP">CUP</option>
+                </select>
+            </div>
+        </div>
+        <div id="desgTasaInfo" style="font-size:0.85em; color:#777; margin-bottom:10px;"></div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="nuevoDesglose()">🆕 Nuevo desglose</button>
+    </div>
+
+    <div id="desgFormulario"></div>
+    <div class="totales-inv" id="desgTotales"></div>
+    <label>Notas:</label>
+    <textarea id="desgNotas" rows="2" placeholder="Notas del cierre..."></textarea>
+    <button class="btn btn-success" onclick="guardarDesglose()">💾 Guardar desglose</button>
+
+    <h4 style="margin-top:20px;">📜 Histórico</h4>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Fecha:</label>
+                <input type="date" id="histDesgFecha" onchange="buscarHistorialDesglose()">
+            </div>
+            <div>
+                <label>Buscar en notas:</label>
+                <input type="text" id="histDesgTexto" oninput="buscarHistorialDesglose()" placeholder="Palabra en notas...">
+            </div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarHistorialDesglose()">🗑️ Limpiar filtros</button>
+    </div>
+    <div id="histDesgloseLista"></div>
+</div>            
 
 <!-- Modal gestión de tipos de gasto -->
 <div id="modalTiposGasto" class="modal hidden">
@@ -729,6 +773,7 @@
         let proveedoresCache = [];
         let gastosCache = [];
         let tiposGastoCache = [];
+        let desglosesCache = [];
         let comprasCache = [];
         let recDetalleActual = [];
 
@@ -766,6 +811,7 @@
             if (screenId === 'consignacionScreen') renderConsignacion();
             if (screenId === 'estadoConsigScreen') renderEstadoConsignacion();
             if (screenId === 'gastosScreen') { cargarTiposGastoCache(); renderGastos(); }
+            if (screenId === 'desgloseScreen') { inicializarDesglose(); }
             if (screenId === 'reportesScreen') { inicializarReporteER(); }
         }
         function goBack() {
@@ -4455,7 +4501,184 @@ document.addEventListener('click', (e) => {
     if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
         lista.style.display = 'none';
     }
-});        
+});  
+// ===== MÓDULO DE DESGLOSE DE EFECTIVO =====
+const DENOMINACIONES_CUP = [1, 3, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+const DENOMINACIONES_USD = [1, 5, 10, 20, 50, 100];
+
+let desgloseActualId = null;
+
+async function inicializarDesglose() {
+    // Fecha por defecto: hoy
+    if (!document.getElementById('desgFecha').value) {
+        document.getElementById('desgFecha').value = new Date().toISOString().split('T')[0];
+    }
+    // Tasa desde la tabla
+    const { data: tasas } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
+    const tasa = (tasas && tasas[0]) ? parseFloat(tasas[0].tasa_usd_cup) : 970;
+    document.getElementById('desgTasaInfo').innerText = `Tasa USD→CUP actual: ${tasa}`;
+    window._desgTasa = tasa;
+    renderDesgloseForm();
+    buscarHistorialDesglose();
+}
+
+function nuevoDesglose() {
+    desgloseActualId = null;
+    document.getElementById('desgNotas').value = '';
+    document.getElementById('desgFecha').value = new Date().toISOString().split('T')[0];
+    renderDesgloseForm();
+}
+
+function renderDesgloseForm() {
+    const moneda = document.getElementById('desgMoneda').value;
+    const denoms = moneda === 'USD' ? DENOMINACIONES_USD : DENOMINACIONES_CUP;
+    const cont = document.getElementById('desgFormulario');
+    let html = '<table class="kardex-table"><thead><tr><th>Denominación</th><th>Cantidad</th><th>Subtotal</th></tr></thead><tbody>';
+    denoms.forEach(d => {
+        html += `<tr>
+            <td>${d}</td>
+            <td><input type="number" min="0" step="1" id="desgCant_${moneda}_${d}" value="0" oninput="recalcularDesglose()" style="width:70px; padding:6px; margin:0;"></td>
+            <td id="desgSub_${moneda}_${d}">0.00</td>
+        </tr>`;
+    });
+    html += '</tbody></table>';
+    cont.innerHTML = html;
+    recalcularDesglose();
+}
+
+function recalcularDesglose() {
+    const moneda = document.getElementById('desgMoneda').value;
+    const denoms = moneda === 'USD' ? DENOMINACIONES_USD : DENOMINACIONES_CUP;
+    const tasa = window._desgTasa || 970;
+    let totalMoneda = 0;
+    denoms.forEach(d => {
+        const input = document.getElementById(`desgCant_${moneda}_${d}`);
+        const cant = input ? (parseInt(input.value) || 0) : 0;
+        const sub = cant * d;
+        totalMoneda += sub;
+        const subEl = document.getElementById(`desgSub_${moneda}_${d}`);
+        if (subEl) subEl.innerText = sub.toFixed(2);
+    });
+    // Total en ambas monedas
+    let totalUSD, totalCUP;
+    if (moneda === 'USD') {
+        totalUSD = totalMoneda;
+        totalCUP = totalMoneda * tasa;
+    } else {
+        totalCUP = totalMoneda;
+        totalUSD = totalMoneda / tasa;
+    }
+    document.getElementById('desgTotales').innerHTML = `
+        <div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD</span></div>
+        <div><span class="num">${totalCUP.toFixed(2)} CUP</span><span class="lbl">Total CUP</span></div>
+        <div><span class="num" style="font-size:0.9em;">Tasa: ${tasa}</span><span class="lbl">Tasa usada</span></div>
+    `;
+    window._desgTotales = { totalUSD, totalCUP, tasa };
+}
+
+async function guardarDesglose() {
+    const moneda = document.getElementById('desgMoneda').value;
+    const denoms = moneda === 'USD' ? DENOMINACIONES_USD : DENOMINACIONES_CUP;
+    const cantidades = {};
+    denoms.forEach(d => {
+        const input = document.getElementById(`desgCant_${moneda}_${d}`);
+        cantidades[`${moneda}_${d}`] = input ? (parseInt(input.value) || 0) : 0;
+    });
+    const fecha = document.getElementById('desgFecha').value || new Date().toISOString().split('T')[0];
+    const notas = document.getElementById('desgNotas').value;
+    const { totalUSD, totalCUP, tasa } = window._desgTotales || { totalUSD: 0, totalCUP: 0, tasa: 970 };
+
+    const obj = {
+        fecha, moneda, tasa_usd_cup: tasa, cantidades,
+        total_usd: totalUSD, total_cup: totalCUP, notas
+    };
+
+    if (desgloseActualId) {
+        const { error } = await db.from('desgloses_efectivo').update(obj).eq('id', desgloseActualId);
+        if (error) { alert('Error: ' + error.message); return; }
+        showToast('Desglose actualizado');
+        desgloseActualId = null;
+    } else {
+        const { error } = await db.from('desgloses_efectivo').insert([obj]);
+        if (error) { alert('Error: ' + error.message); return; }
+        showToast('Desglose guardado');
+    }
+    document.getElementById('desgNotas').value = '';
+    renderDesgloseForm();
+    buscarHistorialDesglose();
+}
+
+async function buscarHistorialDesglose() {
+    const fecha = document.getElementById('histDesgFecha').value;
+    const texto = (document.getElementById('histDesgTexto').value || '').toLowerCase();
+    let query = db.from('desgloses_efectivo').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+    if (fecha) query = query.eq('fecha', fecha);
+    const { data, error } = await query;
+    if (error) { document.getElementById('histDesgloseLista').innerHTML = 'Error: ' + error.message; return; }
+    let filtrados = data || [];
+    if (texto) filtrados = filtrados.filter(d => (d.notas || '').toLowerCase().includes(texto));
+    desglosesCache = filtrados;
+
+    const cont = document.getElementById('histDesgloseLista');
+    if (filtrados.length === 0) { cont.innerHTML = '<p style="text-align:center;color:#999;">No hay desgloses que coincidan.</p>'; return; }
+    let html = '';
+    filtrados.forEach(d => {
+        // Detalle de denominaciones
+        let detalle = '';
+        if (d.cantidades) {
+            const moneda = d.moneda || 'USD';
+            const denoms = moneda === 'USD' ? DENOMINACIONES_USD : DENOMINACIONES_CUP;
+            denoms.forEach(den => {
+                const cant = d.cantidades[`${moneda}_${den}`] || 0;
+                if (cant > 0) detalle += `${cant} × ${den} = ${(cant * den).toFixed(2)} | `;
+            });
+        }
+        html += `<div class="list-item">
+            <strong>📅 ${d.fecha} — ${d.moneda} | Tasa: ${d.tasa_usd_cup}</strong>
+            <small>💵 Total USD: $${parseFloat(d.total_usd).toFixed(2)} | Total CUP: ${parseFloat(d.total_cup).toFixed(2)}</small>
+            ${detalle ? `<br><small>${detalle}</small>` : ''}
+            ${d.notas ? `<br><small>📝 ${d.notas}</small>` : ''}
+            <button class="btn btn-warning" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="editarDesglose('${d.id}')">✏️ Editar</button>
+            <button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarDesglose('${d.id}')">🗑️ Eliminar</button>
+        </div>`;
+    });
+    cont.innerHTML = html;
+}
+
+function limpiarHistorialDesglose() {
+    document.getElementById('histDesgFecha').value = '';
+    document.getElementById('histDesgTexto').value = '';
+    buscarHistorialDesglose();
+}
+
+async function editarDesglose(id) {
+    const { data: d, error } = await db.from('desgloses_efectivo').select('*').eq('id', id).single();
+    if (error || !d) { alert('No se encontró el desglose'); return; }
+    desgloseActualId = id;
+    document.getElementById('desgFecha').value = d.fecha;
+    document.getElementById('desgMoneda').value = d.moneda || 'USD';
+    document.getElementById('desgNotas').value = d.notas || '';
+    renderDesgloseForm();
+    // Cargar cantidades
+    if (d.cantidades) {
+        const moneda = d.moneda || 'USD';
+        const denoms = moneda === 'USD' ? DENOMINACIONES_USD : DENOMINACIONES_CUP;
+        denoms.forEach(den => {
+            const input = document.getElementById(`desgCant_${moneda}_${den}`);
+            if (input) input.value = d.cantidades[`${moneda}_${den}`] || 0;
+        });
+        recalcularDesglose();
+    }
+}
+
+async function eliminarDesglose(id) {
+    if (!confirm('¿Eliminar este desglose?')) return;
+    const { error } = await db.from('desgloses_efectivo').delete().eq('id', id);
+    if (error) { alert('Error: ' + error.message); return; }
+    showToast('Desglose eliminado');
+    buscarHistorialDesglose();
+}
+        
     </script>
 </body>
 </html>
