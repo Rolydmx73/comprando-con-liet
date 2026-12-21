@@ -718,7 +718,7 @@
         <label>Notas:</label><input type="text" id="recNotas">
         <button class="btn btn-success" onclick="guardarRecepcion()">Guardar Recepción</button>
         <button class="btn btn-secondary" onclick="document.getElementById('modalRecepcion').classList.add('hidden'); 
-           document.getElementById('recProveedorLista').style.display='none';">Cancelar</button>
+         document.getElementById('recProveedorLista').style.display='none';">Cancelar</button>
     </div>
 </div>
         <div id="modalDetalleCompra" class="modal hidden">
@@ -2251,7 +2251,7 @@ async function guardarRecepcion() {
             return;
         }
     }
-    const proveedorNombre = document.getElementById('recProveedor').options[document.getElementById('recProveedor').selectedIndex]?.textContent || '';
+    const proveedorNombre = proveedoresCache.find(p => String(p.id) === String(proveedorId))?.nombre || '';
     const tipoPago = document.getElementById('recTipoPago').value;
     const moneda = document.getElementById('recMoneda').value;
     const tasa = parseFloat(document.getElementById('recTasa').value) || getTasaCambio();
