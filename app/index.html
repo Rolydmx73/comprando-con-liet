@@ -2482,39 +2482,67 @@ async function abrirDetalleRecepcion(compraId) {
     document.getElementById('modalDetalleCompra').classList.remove('hidden');
 }
 function cerrarModalDetalleCompra() { document.getElementById('modalDetalleCompra').classList.add('hidden'); }
+// =============================================
+// ANULACIÓN SEGURA DE RECEPCIONES
+// =============================================
+
+let anulacionRecepcionEnCurso = false;
+
 async function anularRecepcion(compraId, c) {
 
-    // Consultar el estado real de la recepción
-    const { data: compra, error } = await db
-        .from('compras')
-        .select('estado, numero')
-        .eq('id', compraId)
-        .single();
-
-    if (error || !compra) {
-        alert('Error al verificar la recepción.');
+    // Evitar pulsaciones repetidas
+    if (anulacionRecepcionEnCurso) {
         return;
     }
 
-    // Impedir anular una recepción ya anulada
-    if (compra.estado === 'anulada') {
-        alert('⛔ Esta recepción ya está anulada. No se modificará el inventario.');
+    // Solicitar confirmación
+    if (!confirm(
+        `¿Anular la recepción ${c.numero}? Se descontará su stock.`
+    )) {
         return;
     }
 
-    if (!confirm(`¿Anular la recepción ${compra.numero}? Se devolverá el stock.`)) return;
-    const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', compraId);
-    for (const d of (detalle || [])) {
-        if (d.producto_id) {
-            const { data: prod } = await db.from('productos').select('stock_actual').eq('id', d.producto_id).single();
-            await db.from('productos').update({ stock_actual: (prod?.stock_actual || 0) - d.cantidad }).eq('id', d.producto_id);
-            await db.from('movimientos_inventario').insert([{ producto_id: d.producto_id, tipo: 'devolucion_proveedor', cantidad: -d.cantidad, motivo: `Anulación ${c.numero}`, referencia_id: compraId }]);
+    anulacionRecepcionEnCurso = true;
+
+    try {
+
+        // Ejecutar operación segura en Supabase
+        const { data, error } = await db.rpc(
+            'anular_recepcion_segura',
+            {
+                p_compra_id: compraId
+            }
+        );
+
+        if (error) {
+            alert('No se pudo anular la recepción: ' + error.message);
+            return;
         }
+
+        // Confirmar resultado
+        showToast(data || 'Recepción anulada correctamente');
+
+        // Actualizar pantallas
+        cerrarModalDetalleCompra();
+
+        await cargarRecepciones();
+        await cargarDatosIniciales();
+
+    } catch (err) {
+
+        console.error('Error anulando recepción:', err);
+
+        alert(
+            'Ocurrió un error: ' +
+            (err.message || String(err))
+        );
+
+    } finally {
+
+        anulacionRecepcionEnCurso = false;
+
     }
-    await db.from('compras').update({ estado: 'anulada' }).eq('id', compraId);
-    showToast('Recepción anulada y stock devuelto');
-    cerrarModalDetalleCompra(); await cargarRecepciones(); await cargarDatosIniciales();
-} 
+}
         // ===== CxP PROVEEDORES =====
 let pagosProveedorCache = [];
 let comprasProvNumeroMap = {};
