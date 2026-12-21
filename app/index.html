@@ -2284,89 +2284,241 @@ function calcularTotalRecepcion() {
     if (moneda === 'CUP') total *= tasa;
     document.getElementById('recTotal').innerText = `${moneda} ${total.toFixed(2)}`;
 }
-async function guardarRecepcion() {
-    if (recDetalleActual.length === 0) { alert('Agrega productos'); return; }
-    const proveedorId = document.getElementById('recProveedor').value;
-    if (!proveedorId) { alert('Selecciona un proveedor'); return; }
+// =============================================
+// LIET ERP
+// GUARDADO SEGURO DE RECEPCIONES
+// =============================================
 
-    // Validar que todos los productos pertenecen al proveedor
+let guardandoRecepcion = false;
+let solicitudRecepcionPendiente = null;
+
+async function guardarRecepcion() {
+
+    // Evitar dos guardados simultáneos
+    if (guardandoRecepcion) return;
+
+    // Validar que existan productos
+    if (recDetalleActual.length === 0) {
+        alert('Agrega productos a la recepción');
+        return;
+    }
+
+    // Obtener proveedor seleccionado
+    const proveedorId =
+        document.getElementById('recProveedor').value;
+
+    if (!proveedorId) {
+        alert('Selecciona un proveedor');
+        return;
+    }
+
+    // Validar que todos los productos pertenezcan
+    // al proveedor seleccionado
     for (const item of recDetalleActual) {
-        const prod = productosCache.find(p => p.id === item.producto_id);
-        if (!prod || prod.proveedor_id !== proveedorId) {
-            alert(`⚠️ El producto ${item.nombre} no pertenece al proveedor seleccionado.`);
+
+        const prod = productosCache.find(
+            p => String(p.id) === String(item.producto_id)
+        );
+
+        if (
+            !prod ||
+            String(prod.proveedor_id) !== String(proveedorId)
+        ) {
+            alert(
+                'El producto ' + item.nombre +
+                ' no pertenece al proveedor seleccionado.'
+            );
+            return;
+        }
+
+        if (
+            !Number.isFinite(Number(item.cantidad)) ||
+            Number(item.cantidad) <= 0 ||
+            !Number.isFinite(Number(item.costo)) ||
+            Number(item.costo) < 0
+        ) {
+            alert(
+                'Cantidad o costo inválido en ' + item.nombre
+            );
             return;
         }
     }
-    const proveedorNombre = proveedoresCache.find(p => String(p.id) === String(proveedorId))?.nombre || '';
-    const tipoPago = document.getElementById('recTipoPago').value;
-    const moneda = document.getElementById('recMoneda').value;
-    const tasa = parseFloat(document.getElementById('recTasa').value) || getTasaCambio();
-    let total = recDetalleActual.reduce((s, i) => s + i.costo * i.cantidad, 0);
-    const totalRec = moneda === 'CUP' ? total * tasa : total;
-    const { count } = await db.from('compras').select('*', { count: 'exact', head: true }).like('numero', 'COMP-%');
-    const numero = `COMP-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
-    const estado = tipoPago === 'credito' ? 'pendiente' : 'recibido';
-    const { data: compraData, error: compraError } = await db.from('compras').insert([{ numero, proveedor_id: proveedorId || null, proveedor_nombre: proveedorNombre, tipo_pago: tipoPago, fecha: new Date().toISOString().split('T')[0], total: totalRec, moneda, tasa_cambio: tasa, estado, notas: document.getElementById('recNotas').value }]).select();
-    if (compraError) { alert('Error: ' + compraError.message); return; }
-    const compraId = compraData[0].id;
-    const detalle = recDetalleActual.map(i => ({ compra_id: compraId, producto_id: i.producto_id, cantidad: i.cantidad, costo_unitario: i.costo, subtotal: i.costo * i.cantidad }));
-    await db.from('compra_detalle').insert(detalle);
-    for (const item of recDetalleActual) {
-        if (item.producto_id) {
-            const prod = productosCache.find(p => p.id === item.producto_id);
-            if (prod) {
-                // Consultar existencias actuales en Supabase
-const { data: productoActual, error: errorConsulta } = await db
-    .from('productos')
-    .select('stock_actual')
-    .eq('id', prod.id)
-    .single();
 
-if (errorConsulta || !productoActual) {
-    alert('Error consultando stock de ' + prod.nombre);
-    return;
-}
+    // Datos comerciales
+    const tipoPago =
+        document.getElementById('recTipoPago').value;
 
-// Calcular nuevas existencias
-const stockNuevo = (productoActual.stock_actual || 0) + item.cantidad;
+    const moneda =
+        document.getElementById('recMoneda').value;
 
-const update = {
-    stock_actual: stockNuevo,
-    costo_usd: item.costo
-};
-                if (tipoPago === 'consignacion') { update.tipo_propiedad = 'consignacion'; update.proveedor_id = proveedorId; }
-                await db.from('productos').update(update).eq('id', prod.id);
-                await db.from('movimientos_inventario').insert([{ producto_id: prod.id, tipo: 'entrada_compra', cantidad: item.cantidad, motivo: `Recepción ${numero}`, referencia_id: compraId }]);
-            }
-        }
+    const tasaIntroducida =
+        parseFloat(
+            document.getElementById('recTasa').value
+        );
+
+    const tasa = tasaIntroducida || getTasaCambio();
+
+    if (!Number.isFinite(Number(tasa)) || Number(tasa) <= 0) {
+        alert('La tasa de cambio no es válida');
+        return;
     }
 
-    // Si es contado, registrar pago automático
-if (tipoPago === 'contado') {
-    await db.from('pagos_proveedor').insert([{
-        compra_id: compraId,
-        monto: totalRec,
-        moneda: moneda,
-        tasa_cambio: tasa,
-        metodo: 'efectivo',
-        fecha: new Date().toISOString().split('T')[0],
-        notas: `Pago automático por recepción ${numero} (contado)`,
-        es_anticipado: false,
-        aplicado: false,
-        proveedor_id: proveedorId || null,
-        proveedor_nombre: proveedorNombre || null
-    }]);
-    await db.from('compras').update({ estado: 'pagado' }).eq('id', compraId);
+    const notas =
+        document.getElementById('recNotas').value;
+
+    const fecha =
+        new Date().toISOString().split('T')[0];
+
+    // Preparar productos para Supabase
+    const items = recDetalleActual.map(item => ({
+        producto_id: item.producto_id,
+        cantidad: Number(item.cantidad),
+        costo: Number(item.costo)
+    }));
+
+    // Identificar de forma única esta solicitud.
+    // Si se repite exactamente el mismo envío,
+    // reutilizamos su identificador.
+    const contenidoSolicitud = JSON.stringify({
+        proveedorId,
+        tipoPago,
+        moneda,
+        tasa,
+        fecha,
+        notas,
+        items
+    });
+
+    if (
+        !solicitudRecepcionPendiente ||
+        solicitudRecepcionPendiente.contenido !== contenidoSolicitud
+    ) {
+        solicitudRecepcionPendiente = {
+            id: crypto.randomUUID(),
+            contenido: contenidoSolicitud
+        };
+    }
+
+    guardandoRecepcion = true;
+
+    try {
+
+        // Ejecutar la transacción en Supabase
+        const { data, error } = await db.rpc(
+            'guardar_recepcion_segura',
+            {
+                p_solicitud_id:
+                    solicitudRecepcionPendiente.id,
+
+                p_proveedor_id: proveedorId,
+
+                p_tipo_pago: tipoPago,
+
+                p_moneda: moneda,
+
+                p_tasa: Number(tasa),
+
+                p_fecha: fecha,
+
+                p_notas: notas,
+
+                p_items: items
+            }
+        );
+
+        // Comprobar errores
+        if (error) {
+            console.error(
+                'Error al guardar recepción:',
+                error
+            );
+
+            alert(
+                'No se pudo confirmar la recepción: ' +
+                error.message +
+                '\nComprueba el Histórico IR antes de intentarlo de nuevo.'
+            );
+
+            return;
+        }
+
+        // Guardado confirmado
+        const numero = data;
+
+        solicitudRecepcionPendiente = null;
+
+        showToast(
+            'Recepción guardada correctamente: ' + numero
+        );
+
+        // Limpiar formulario
+        recDetalleActual = [];
+
+        renderRecDetalle();
+
+        document.getElementById(
+            'modalRecepcion'
+        ).classList.add('hidden');
+
+        // Actualizar información del ERP
+        try {
+
+            await cargarDatosIniciales();
+
+            if (
+                !document.getElementById('comprasScreen')
+                    .classList.contains('hidden')
+            ) {
+                await cargarRecepciones();
+            }
+
+            if (
+                !document.getElementById('inventarioScreen')
+                    .classList.contains('hidden')
+            ) {
+                renderInventario();
+            }
+
+            if (
+                !document.getElementById('mayorScreen')
+                    .classList.contains('hidden')
+            ) {
+                renderMayor();
+            }
+
+        } catch (errorActualizacion) {
+
+            console.error(
+                'Recepción guardada, pero falló la actualización de pantalla:',
+                errorActualizacion
+            );
+
+            alert(
+                'La recepción ' + numero +
+                ' se guardó, pero no se pudieron actualizar todas las pantallas.'
+            );
+        }
+
+    } catch (err) {
+
+        console.error(
+            'Error general en recepción:',
+            err
+        );
+
+        alert(
+            'No se pudo confirmar el guardado: ' +
+            (err.message || String(err)) +
+            '\nRevisa el Histórico IR antes de reintentar.'
+        );
+
+    } finally {
+
+        guardandoRecepcion = false;
+
+    }
 }
-    
-    showToast('Recepción guardada: ' + numero);
-    recDetalleActual = []; renderRecDetalle();
-    document.getElementById('modalRecepcion').classList.add('hidden');
-    await cargarDatosIniciales();
-    if (!document.getElementById('comprasScreen').classList.contains('hidden')) cargarRecepciones();
-    if (!document.getElementById('inventarioScreen').classList.contains('hidden')) renderInventario();
-    if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
-}
+
 
 // ===== HISTÓRICO DE RECEPCIONES (IR) =====
 async function cargarRecepciones() {
