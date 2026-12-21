@@ -88,7 +88,7 @@
     <div id="loginScreen" class="container" style="margin-top: 80px;">
         <div class="card" style="text-align:center;">
             <h2 style="color:#d35400;">🔐 Liet ERP</h2>
-            <input type="text" id="loginUser" placeholder="Usuario">
+            <input type="email" id="loginUser" placeholder="Correo electrónico" autocomplete="email">
             <input type="password" id="loginPass" placeholder="Contraseña">
             <button class="btn btn-primary" onclick="login()">Entrar</button>
             <div id="loginError" style="color:red; font-size:0.9em;"></div>
@@ -762,9 +762,7 @@
         const SUPABASE_URL = 'https://vyzphbrdjiajeepuaobw.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_T2fM5B5cQgUzLlcArCiHvg_keHScstB';
         const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-        const USUARIO = 'Liet';
-        const PASSWORD = 'Leidys/1976';
-
+        
         let productosCache = [], clientesCache = [], gestoresCache = [], facturasCache = [], cobrosCache = [];
         let facturaDetalle = [];
         let carritoFacturacion = JSON.parse(localStorage.getItem('carritoFacturacion') || '[]');
@@ -777,22 +775,70 @@
         let comprasCache = [];
         let recDetalleActual = [];
 
-        function login() {
-            const u = document.getElementById('loginUser').value;
-            const p = document.getElementById('loginPass').value;
-            if (u === USUARIO && p === PASSWORD) {
-                localStorage.setItem('erpLoggedIn', 'true');
-                document.getElementById('loginScreen').classList.add('hidden');
-                document.getElementById('appScreen').classList.remove('hidden');
-                cargarDatosIniciales();
-            } else document.getElementById('loginError').innerText = 'Usuario o contraseña incorrectos';
-        }
-        function logout() { localStorage.removeItem('erpLoggedIn'); location.reload(); }
-        if (localStorage.getItem('erpLoggedIn') === 'true') {
-            document.getElementById('loginScreen').classList.add('hidden');
-            document.getElementById('appScreen').classList.remove('hidden');
-            cargarDatosIniciales();
-        }
+async function login() {
+
+    const email = document.getElementById('loginUser').value.trim();
+    const password = document.getElementById('loginPass').value;
+    const errorDiv = document.getElementById('loginError');
+
+    errorDiv.innerText = '';
+
+    if (!email || !password) {
+        errorDiv.innerText = 'Introduce correo y contraseña';
+        return;
+    }
+
+    const { data, error } = await db.auth.signInWithPassword({
+        email: email,
+        password: password
+    });
+
+    if (error) {
+        errorDiv.innerText = 'No se pudo iniciar sesión: ' + error.message;
+        return;
+    }
+
+    if (data.user) {
+        document.getElementById('loginPass').value = '';
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('appScreen').classList.remove('hidden');
+
+        await cargarDatosIniciales();
+    }
+}
+
+async function logout() {
+
+    const { error } = await db.auth.signOut();
+
+    if (error) {
+        alert('Error al cerrar sesión: ' + error.message);
+        return;
+    }
+
+    localStorage.removeItem('erpLoggedIn');
+    location.reload();
+}
+
+// Recuperar sesión al abrir la aplicación
+async function verificarSesion() {
+
+    const { data: { user }, error } = await db.auth.getUser();
+
+    if (!error && user) {
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('appScreen').classList.remove('hidden');
+
+        await cargarDatosIniciales();
+    } else {
+        document.getElementById('appScreen').classList.add('hidden');
+        document.getElementById('loginScreen').classList.remove('hidden');
+    }
+}
+
+localStorage.removeItem('erpLoggedIn');
+verificarSesion();
+
 
         let screenHistory = [];
         function showScreen(screenId) {
