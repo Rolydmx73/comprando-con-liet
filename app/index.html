@@ -162,8 +162,27 @@
 </div>
 <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:15px;" onclick="abrirModalGestores()">🎯 Gestionar gestores</button>
                 <label>Nota (opcional):</label><textarea id="facturaNota" rows="2" placeholder="Nota para esta factura..."></textarea>
-                <button class="btn btn-success" onclick="guardarFactura(false)">Guardar Factura</button>
-                <button class="btn btn-primary" onclick="guardarFactura(true)">Guardar y Cobrar</button>
+<button
+    id="btnGuardarFactura"
+    type="button"
+    class="btn btn-success"
+    onclick="guardarFactura(false)">
+    Guardar Factura
+</button>
+
+<button
+    id="btnGuardarCobrar"
+    type="button"
+    class="btn btn-primary"
+    onclick="guardarFactura(true)">
+    Guardar y Cobrar
+</button>
+
+<div id="estadoGuardadoFactura"
+     role="status"
+     aria-live="polite"
+     style="margin-top:10px; font-weight:bold;">
+</div>
             </div>
 
             <div id="facturasScreen" class="hidden">
@@ -1357,6 +1376,37 @@ function agregarAFactura(productoId) {
         function getTasaCambio() { const input = document.getElementById('facturaTasa'); if (input && input.value) return parseFloat(input.value); const t = localStorage.getItem('tasaCambio'); return t ? parseFloat(t) : 970; }
         function calcularTotalFactura() { let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0); const moneda = document.getElementById('facturaMoneda').value; const tasa = getTasaCambio(); if (moneda === 'CUP') total *= tasa; document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`; }
 
+function actualizarEstadoGuardadoFactura(estado, mensaje = '') {
+
+    const btnGuardar = document.getElementById('btnGuardarFactura');
+    const btnCobrar = document.getElementById('btnGuardarCobrar');
+    const indicador = document.getElementById('estadoGuardadoFactura');
+
+    const procesando = estado === 'procesando';
+
+    if (btnGuardar) {
+        btnGuardar.disabled = procesando;
+        btnGuardar.textContent = procesando
+            ? 'Guardando...'
+            : 'Guardar Factura';
+    }
+
+    if (btnCobrar) {
+        btnCobrar.disabled = procesando;
+        btnCobrar.textContent = procesando
+            ? 'Procesando...'
+            : 'Guardar y Cobrar';
+    }
+
+    if (indicador) {
+        indicador.textContent = mensaje;
+
+        indicador.style.color =
+            estado === 'error' ? '#b91c1c' :
+            estado === 'correcto' ? '#15803d' :
+            '#555';
+    }
+}
 // =============================================
 // LIET ERP - FACTURACIÓN SEGURA
 // =============================================
@@ -1441,6 +1491,10 @@ async function guardarFactura(cobrar) {
     }
 
     guardandoFactura = true;
+    actualizarEstadoGuardadoFactura(
+    'procesando',
+    'Registrando factura e inventario...'
+);
 
     try {
 
@@ -1460,20 +1514,32 @@ async function guardarFactura(cobrar) {
             }
         );
 
-        if (error) {
-            console.error('Error guardando factura:', error);
+if (error) {
 
-            alert(
-                'No se pudo confirmar la factura: ' +
-                error.message +
-                '\nComprueba el Histórico de Facturas antes de reintentar.'
-            );
+    // Mostrar el error en la pantalla
+    actualizarEstadoGuardadoFactura(
+        'error',
+        'No se pudo guardar la factura.'
+    );
 
-            return;
-        }
+    console.error('Error guardando factura:', error);
+
+    alert(
+        'No se pudo confirmar la factura: ' +
+        error.message +
+        '\nComprueba el Histórico de Facturas antes de reintentar.'
+    );
+
+    return;
+}
+
 
         const facturaId = data.id;
         const numero = data.numero;
+        actualizarEstadoGuardadoFactura(
+    'correcto',
+    'Factura ' + numero + ' guardada correctamente.'
+);
 
         solicitudFacturaPendiente = null;
 
@@ -1574,6 +1640,10 @@ async function guardarFactura(cobrar) {
         }
 
     } catch (err) {
+        actualizarEstadoGuardadoFactura(
+    'error',
+    'Ocurrió un error durante la operación.'
+);
 
         console.error('Error general de facturación:', err);
 
@@ -1583,11 +1653,23 @@ async function guardarFactura(cobrar) {
             '\nRevisa el Histórico de Facturas antes de reintentar.'
         );
 
-    } finally {
+} finally {
 
-        guardandoFactura = false;
+    guardandoFactura = false;
 
+    const btnGuardar = document.getElementById('btnGuardarFactura');
+    const btnCobrar = document.getElementById('btnGuardarCobrar');
+
+    if (btnGuardar) {
+        btnGuardar.disabled = false;
+        btnGuardar.textContent = 'Guardar Factura';
     }
+
+    if (btnCobrar) {
+        btnCobrar.disabled = false;
+        btnCobrar.textContent = 'Guardar y Cobrar';
+    }
+}
 }
         
 async function renderInventario() {
