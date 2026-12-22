@@ -3450,46 +3450,41 @@ async function editarPagoProv(id) {
     if (p.compra_id) await actualizarEstadoCompra(p.compra_id);
     showToast('Pago actualizado'); await cargarPagosProvCache(); await renderListaPagos();
 }
+// ===== ELIMINAR PAGO PROVEEDOR SEGURO =====
+let eliminandoPagoProv = false;
+
 async function eliminarPagoProv(id, compraId) {
+    if (eliminandoPagoProv) return;
     if (!confirm('¿Eliminar este pago?')) return;
 
-    // Obtener el pago antes de borrarlo para saber si fue una aplicación de anticipo
-    const { data: pago } = await db.from('pagos_proveedor').select('*').eq('id', id).single();
-    if (!pago) return;
+    eliminandoPagoProv = true;
 
-    // Si fue un pago aplicado desde un anticipo, restaurar el anticipo
-    if (pago.metodo === 'anticipo' && pago.notas && pago.notas.includes('Aplicación de anticipo')) {
-        // Extraer el ID del anticipo original desde la nota: "Aplicación de anticipo <uuid>"
-        const match = pago.notas.match(/Aplicación de anticipo ([0-9a-f-]+)/i);
-        if (match) {
-            const anticipoId = match[1];
-            const { data: anticipo } = await db.from('pagos_proveedor').select('*').eq('id', anticipoId).single();
-            if (anticipo) {
-                // Restaurar el monto del anticipo
-                const montoRestaurado = (parseFloat(anticipo.monto) || 0) + (parseFloat(pago.monto) || 0);
-                await db.from('pagos_proveedor').update({
-                    monto: montoRestaurado,
-                    aplicado: false
-                }).eq('id', anticipoId);
-            }
+    try {
+        const { data, error } = await db.rpc('eliminar_pago_proveedor_seguro', {
+            p_pago_id: id
+        });
+
+        if (error) {
+            console.error('Error eliminando pago:', error);
+            alert('Error al eliminar el pago: ' + error.message);
+            return;
         }
-    }
 
-    // Borrar el pago aplicado
-    await db.from('pagos_proveedor').delete().eq('id', id);
+        showToast('Pago eliminado');
 
-    // Recalcular estado de la recepción
-    if (compraId) await actualizarEstadoCompra(compraId);
-
-    showToast('Pago eliminado y anticipo restaurado');
-    await cargarPagosProvCache();
-    await renderListaPagos();
-    if (!document.getElementById('comprasScreen').classList.contains('hidden')) {
-        // Si estamos en CxP o Histórico, refrescar
-        cargarCxP();
+        // Refrescar la vista actual
+        try { await cargarPagosProvCache(); } catch (e) { console.error('Error recargando pagos:', e); }
+        try { await renderListaPagos(); } catch (e) { console.error('Error renderizando pagos:', e); }
+        if (!document.getElementById('comprasScreen').classList.contains('hidden')) {
+            try { await cargarCxP(); } catch (e) { console.error('Error recargando CxP:', e); }
+        }
+    } catch (err) {
+        console.error('Error general eliminando pago:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        eliminandoPagoProv = false;
     }
 }
-
 // ===== NUEVO PAGO / ANTICIPADO =====
 async function abrirNuevoPagoProv() {
     await cargarProveedoresCache();
