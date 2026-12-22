@@ -2138,10 +2138,15 @@ async function confirmarCobro() {
 
         solicitudCobroPendiente = null;
 
-        if (facturaId) await actualizarEstadoFactura(facturaId);
-        if (facturaId) await generarCxPConsignacion(facturaId);
+        solicitudCobroPendiente = null;
+
+        if (facturaId) {
+            try { await actualizarEstadoFactura(facturaId); } catch (e) { console.error('Error estado factura:', e); }
+            try { await generarCxPConsignacion(facturaId); } catch (e) { console.error('Error CxP consignación:', e); }
+        }
 
         document.getElementById('modalCobro').classList.add('hidden');
+        
         showToast('Cobro registrado' + (data.repetida ? ' (ya existía)' : ''));
         if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
         if (!document.getElementById('cobrosScreen').classList.contains('hidden')) cargarCobrosPendientes();
