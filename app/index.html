@@ -1091,25 +1091,148 @@ async function verificarAnticiposCliente() {
             }
         }
         
-        function cargarProductosFactura() {
-            const lista = document.getElementById('productosLista'); lista.innerHTML = '';
-            productosCache.forEach(p => {
-                const div = document.createElement('div'); div.className = 'list-item';
-                div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
-                div.innerHTML = `<span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span><button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>`;
-                lista.appendChild(div);
-            });
+// =============================================
+// LIET ERP - PRODUCTOS DISPONIBLES PARA FACTURAR
+// =============================================
+
+// Filtrar productos que realmente pueden venderse
+function obtenerProductosFacturables() {
+
+    return productosCache.filter(p => {
+
+        const codigo = String(p.codigo || '').trim();
+        const stock = Number(p.stock_actual) || 0;
+
+        // Excluir productos sin código
+        if (!codigo || codigo.toUpperCase() === 'S/C') {
+            return false;
         }
-        function buscarProductos() {
-            const q = document.getElementById('buscarProducto').value.toLowerCase();
-            const lista = document.getElementById('productosLista'); lista.innerHTML = '';
-            productosCache.filter(p => p.nombre.toLowerCase().includes(q) || (p.codigo && p.codigo.toLowerCase().includes(q))).forEach(p => {
-                const div = document.createElement('div'); div.className = 'list-item';
-                div.style.display = 'flex'; div.style.justifyContent = 'space-between'; div.style.alignItems = 'center';
-                div.innerHTML = `<span><b>${p.codigo || 's/c'}</b> - ${p.nombre} - $${p.precio_usd}</span><button class="btn btn-success" style="width:auto; margin:0; padding:6px 10px; font-size:0.8em;" onclick="agregarAFactura('${p.id}')">+</button>`;
-                lista.appendChild(div);
-            });
+
+        // Excluir productos sin existencias
+        if (stock <= 0) {
+            return false;
         }
+
+        return true;
+    });
+}
+
+
+// Mostrar productos disponibles
+function cargarProductosFactura() {
+
+    mostrarProductosFactura('');
+}
+
+
+// Buscar productos disponibles
+function buscarProductos() {
+
+    const q = document
+        .getElementById('buscarProducto')
+        .value
+        .trim()
+        .toLowerCase();
+
+    mostrarProductosFactura(q);
+}
+
+
+// Construir listado de facturación
+function mostrarProductosFactura(busqueda = '') {
+
+    const lista = document.getElementById('productosLista');
+
+    lista.innerHTML = '';
+
+    const productos = obtenerProductosFacturables()
+        .filter(p => {
+
+            const codigo = String(p.codigo || '').toLowerCase();
+            const nombre = String(p.nombre || '').toLowerCase();
+
+            return (
+                codigo.includes(busqueda) ||
+                nombre.includes(busqueda)
+            );
+        });
+
+    if (productos.length === 0) {
+
+        lista.innerHTML = `
+            <p style="color:#888; padding:12px;">
+                No hay productos disponibles.
+            </p>
+        `;
+
+        return;
+    }
+
+    productos.forEach(p => {
+
+        const div = document.createElement('div');
+
+        div.className = 'list-item';
+
+        div.style.display = 'flex';
+        div.style.justifyContent = 'space-between';
+        div.style.alignItems = 'center';
+        div.style.gap = '10px';
+
+        const stock = Number(p.stock_actual) || 0;
+        const precio = Number(p.precio_usd) || 0;
+
+        // Información del producto
+        const info = document.createElement('div');
+
+        info.style.flex = '1';
+
+        const codigo = document.createElement('strong');
+        codigo.textContent = String(p.codigo);
+
+        const nombre = document.createElement('span');
+        nombre.textContent = ' | ' + String(p.nombre || '');
+
+        const datos = document.createElement('div');
+        datos.style.fontSize = '0.85em';
+        datos.style.marginTop = '4px';
+
+        const pv = document.createElement('span');
+        pv.textContent = 'PV: $' + precio.toFixed(2);
+
+        const existencias = document.createElement('strong');
+        existencias.style.marginLeft = '14px';
+        existencias.style.color = '#16803c';
+        existencias.textContent = 'Stock: ' + stock;
+
+        datos.appendChild(pv);
+        datos.appendChild(existencias);
+
+        info.appendChild(codigo);
+        info.appendChild(nombre);
+        info.appendChild(datos);
+
+        // Botón para añadir a factura
+        const boton = document.createElement('button');
+
+        boton.type = 'button';
+        boton.className = 'btn btn-success';
+        boton.textContent = '+';
+
+        boton.style.width = 'auto';
+        boton.style.margin = '0';
+        boton.style.padding = '6px 12px';
+
+        boton.addEventListener('click', () => {
+            agregarAFactura(p.id);
+        });
+
+        div.appendChild(info);
+        div.appendChild(boton);
+
+        lista.appendChild(div);
+    });
+}
 function agregarAFactura(productoId) {
 
     const prod = productosCache.find(
