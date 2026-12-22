@@ -1547,7 +1547,35 @@ if (error) {
 
         facturaDetalle = [];
         renderFacturaDetalle();
+// =============================================
+// LIMPIAR FORMULARIO DESPUÉS DE GUARDAR
+// =============================================
 
+// Limpiar cliente
+document.getElementById('facturaCliente').value = '';
+document.getElementById('facturaClienteInput').value = '';
+
+// Limpiar gestor
+document.getElementById('facturaGestor').value = '';
+document.getElementById('facturaGestorInput').value = '';
+
+// Limpiar nota
+const notaFactura = document.getElementById('facturaNota');
+
+if (notaFactura) {
+    notaFactura.value = '';
+}
+
+// Limpiar buscador de productos
+const buscadorFactura = document.getElementById('buscarProducto');
+
+if (buscadorFactura) {
+    buscadorFactura.value = '';
+}
+
+// Actualizar listado de productos
+cargarProductosFactura();
+        
         try {
             await cargarDatosIniciales();
         } catch (errorActualizacion) {
