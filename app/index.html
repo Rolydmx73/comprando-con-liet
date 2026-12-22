@@ -1179,7 +1179,57 @@ function agregarAFactura(productoId) {
             });
             calcularTotalFactura();
         }
-        function cambiarCantidad(idx, delta) { facturaDetalle[idx].cantidad += delta; if (facturaDetalle[idx].cantidad < 1) facturaDetalle.splice(idx, 1); renderFacturaDetalle(); }
+       function cambiarCantidad(idx, delta) {
+
+    const item = facturaDetalle[idx];
+
+    if (!item) return;
+
+    // Comprobar existencias al aumentar cantidad
+    if (delta > 0 && item.producto_id) {
+
+        const prod = productosCache.find(
+            p => String(p.id) === String(item.producto_id)
+        );
+
+        if (!prod) {
+            alert('Producto no encontrado');
+            return;
+        }
+
+        const stock = Number(prod.stock_actual) || 0;
+
+        // Cantidad total del producto en la factura
+        const cantidadActual = facturaDetalle
+            .filter(f =>
+                String(f.producto_id) === String(item.producto_id)
+            )
+            .reduce(
+                (total, f) => total + Number(f.cantidad || 0),
+                0
+            );
+
+        if (cantidadActual + delta > stock) {
+
+            alert(
+                'Stock insuficiente para ' + prod.nombre +
+                '. Disponible: ' + stock
+            );
+
+            return;
+        }
+    }
+
+    // Modificar cantidad
+    item.cantidad += delta;
+
+    if (item.cantidad < 1) {
+        facturaDetalle.splice(idx, 1);
+    }
+
+    renderFacturaDetalle();
+}
+
         function quitarDeFactura(idx) { facturaDetalle.splice(idx, 1); renderFacturaDetalle(); }
         function getTasaCambio() { const input = document.getElementById('facturaTasa'); if (input && input.value) return parseFloat(input.value); const t = localStorage.getItem('tasaCambio'); return t ? parseFloat(t) : 970; }
         function calcularTotalFactura() { let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0); const moneda = document.getElementById('facturaMoneda').value; const tasa = getTasaCambio(); if (moneda === 'CUP') total *= tasa; document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`; }
