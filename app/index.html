@@ -2040,7 +2040,7 @@ async function abrirDetalleFactura(facturaId) {
             subtotal: (parseFloat(i.costo_unitario) || 0) * (parseInt(i.cantidad) || 0)
         }));
         await db.from('compra_detalle').insert(detalleCompra);
-    }
+    } 
      // Actualizar el estado del IR original (consignación) a 'pendiente' si aún está en 'recibido'
     console.log('🔍 [DEBUG] Iniciando actualización de IR. proveedoresIds:', proveedoresIds);
     for (const provId of proveedoresIds) {
