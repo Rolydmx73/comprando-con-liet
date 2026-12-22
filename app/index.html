@@ -1110,13 +1110,65 @@ async function verificarAnticiposCliente() {
                 lista.appendChild(div);
             });
         }
-        function agregarAFactura(productoId) {
-            const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
-            const existing = facturaDetalle.find(f => f.producto_id === productoId);
-            if (existing) existing.cantidad++;
-            else facturaDetalle.push({ producto_id: prod.id, nombre: prod.nombre, codigo: prod.codigo, precio: prod.precio_usd, cantidad: 1, talla: '' });
-            renderFacturaDetalle();
-        }
+function agregarAFactura(productoId) {
+
+    const prod = productosCache.find(
+        p => String(p.id) === String(productoId)
+    );
+
+    if (!prod) {
+        alert('Producto no encontrado');
+        return;
+    }
+
+    // Validar código
+    const codigo = String(prod.codigo || '').trim();
+
+    if (!codigo || codigo.toUpperCase() === 'S/C') {
+        alert('Este producto no tiene un código válido');
+        return;
+    }
+
+    // Comprobar existencias disponibles
+    const stock = Number(prod.stock_actual) || 0;
+
+    if (stock <= 0) {
+        alert('Este producto no tiene existencias disponibles');
+        return;
+    }
+
+    // Sumar las unidades ya añadidas a la factura
+    const cantidadActual = facturaDetalle
+        .filter(f => String(f.producto_id) === String(productoId))
+        .reduce((total, f) => total + Number(f.cantidad || 0), 0);
+
+    if (cantidadActual >= stock) {
+        alert(
+            'Stock insuficiente para ' + prod.nombre +
+            '. Disponible: ' + stock
+        );
+        return;
+    }
+
+    const existing = facturaDetalle.find(
+        f => String(f.producto_id) === String(productoId)
+    );
+
+    if (existing) {
+        existing.cantidad++;
+    } else {
+        facturaDetalle.push({
+            producto_id: prod.id,
+            nombre: prod.nombre,
+            codigo: prod.codigo,
+            precio: Number(prod.precio_usd) || 0,
+            cantidad: 1,
+            talla: ''
+        });
+    }
+
+    renderFacturaDetalle();
+}
         function renderFacturaDetalle() {
             const cont = document.getElementById('facturaDetalle'); cont.innerHTML = '';
             if (facturaDetalle.length === 0) { cont.innerHTML = '<p style="color:#999; font-size:0.9em;">No hay productos en la factura.</p>'; calcularTotalFactura(); return; }
