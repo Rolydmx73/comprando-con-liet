@@ -1132,81 +1132,239 @@ async function verificarAnticiposCliente() {
         function getTasaCambio() { const input = document.getElementById('facturaTasa'); if (input && input.value) return parseFloat(input.value); const t = localStorage.getItem('tasaCambio'); return t ? parseFloat(t) : 970; }
         function calcularTotalFactura() { let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0); const moneda = document.getElementById('facturaMoneda').value; const tasa = getTasaCambio(); if (moneda === 'CUP') total *= tasa; document.getElementById('facturaTotal').innerText = `${moneda} ${total.toFixed(2)}`; }
 
-        async function guardarFactura(cobrar) {
-            if (facturaDetalle.length === 0) { alert('Agrega productos'); return; }
-            for (const item of facturaDetalle) {
-                if (item.producto_id) {
-                    const prod = productosCache.find(p => p.id === item.producto_id);
-                    if (prod && (prod.stock_actual || 0) < item.cantidad) { alert(`⚠️ Stock insuficiente para ${prod.nombre}. Disponible: ${prod.stock_actual || 0}`); return; }
-                }
+// =============================================
+// LIET ERP - FACTURACIÓN SEGURA
+// =============================================
+
+let guardandoFactura = false;
+let solicitudFacturaPendiente = null;
+
+async function guardarFactura(cobrar) {
+
+    if (guardandoFactura) return;
+
+    if (facturaDetalle.length === 0) {
+        alert('Agrega productos');
+        return;
+    }
+
+    const clienteId =
+        document.getElementById('facturaCliente').value || null;
+
+    const clienteNombre =
+        document.getElementById('facturaClienteInput').value ||
+        'CLIENTE TIENDA';
+
+    const gestor =
+        document.getElementById('facturaGestor').value || null;
+
+    const moneda =
+        document.getElementById('facturaMoneda').value;
+
+    const tasa = Number(getTasaCambio());
+
+    const nota =
+        document.getElementById('facturaNota')?.value || '';
+
+    if (!Number.isFinite(tasa) || tasa <= 0) {
+        alert('Tasa de cambio inválida');
+        return;
+    }
+
+    const items = facturaDetalle.map(item => ({
+        producto_id: item.producto_id || null,
+        cantidad: Number(item.cantidad),
+        precio: Number(item.precio),
+        talla: item.talla || null
+    }));
+
+    for (const item of items) {
+
+        if (
+            !Number.isInteger(item.cantidad) ||
+            item.cantidad <= 0 ||
+            !Number.isFinite(item.precio) ||
+            item.precio < 0
+        ) {
+            alert('Hay cantidades o precios inválidos');
+            return;
+        }
+    }
+
+    const fecha = new Date().toISOString().split('T')[0];
+
+    const contenidoSolicitud = JSON.stringify({
+        clienteId,
+        clienteNombre,
+        gestor,
+        moneda,
+        tasa,
+        nota,
+        fecha,
+        items
+    });
+
+    // Identificador único para evitar duplicaciones
+    if (
+        !solicitudFacturaPendiente ||
+        solicitudFacturaPendiente.contenido !== contenidoSolicitud
+    ) {
+        solicitudFacturaPendiente = {
+            id: crypto.randomUUID(),
+            contenido: contenidoSolicitud
+        };
+    }
+
+    guardandoFactura = true;
+
+    try {
+
+        // Registrar factura e inventario en una transacción
+        const { data, error } = await db.rpc(
+            'guardar_factura_segura',
+            {
+                p_solicitud_id: solicitudFacturaPendiente.id,
+                p_cliente_id: clienteId,
+                p_cliente_nombre: clienteNombre,
+                p_gestor: gestor,
+                p_moneda: moneda,
+                p_tasa: tasa,
+                p_fecha: fecha,
+                p_nota: nota,
+                p_items: items
             }
-            const clienteId = document.getElementById('facturaCliente').value;
-            const clienteNombre = document.getElementById('facturaClienteInput').value || 'CLIENTE TIENDA';
-            const gestor = document.getElementById('facturaGestor').value || null;
-            const moneda = document.getElementById('facturaMoneda').value;
-            const tasa = getTasaCambio();
-            let total = facturaDetalle.reduce((s, i) => s + i.precio * i.cantidad, 0);
-            const totalFactura = moneda === 'CUP' ? total * tasa : total;
-            const comision = (gestor && gestor.toUpperCase() !== 'TIENDA') ? total * 0.05 : 0;
-            const { count } = await db.from('facturas').select('*', { count: 'exact', head: true });
-            const numero = `FAC-${new Date().getFullYear()}-${String((count || 0) + 1).padStart(3, '0')}`;
-            const { data: facturaData, error: facturaError } = await db.from('facturas').insert([{
-                numero, tipo: 'normal', cliente_id: clienteId || null, cliente_nombre: clienteNombre,
-                gestor_codigo: gestor, fecha: new Date().toISOString().split('T')[0],
-                subtotal: total, total: totalFactura, moneda, tasa_cambio: tasa,
-                comision_gestor: comision, estado: 'emitida',
-                nota: document.getElementById('facturaNota')?.value || ''
-            }]).select();
-            if (facturaError) { alert('Error: ' + facturaError.message); return; }
-            const facturaId = facturaData[0].id;
-            const detalle = facturaDetalle.map(i => {
-            const prod = productosCache.find(p => p.id === i.producto_id);
-            return {
-            factura_id: facturaId,
-            producto_id: i.producto_id,
-            cantidad: i.cantidad,
-            precio_unitario: i.precio,
-            subtotal: i.precio * i.cantidad,
-            talla: i.talla,
-            es_consignacion: prod ? (prod.tipo_propiedad === 'consignacion') : false,
-            costo_unitario: prod ? (prod.costo_usd || 0) : 0,
-            proveedor_id: prod ? (prod.proveedor_id || null) : null
-    };
-});            await db.from('factura_detalle').insert(detalle);
-            for (const item of facturaDetalle) {
-                if (item.producto_id) {
-                    const prod = productosCache.find(p => p.id === item.producto_id);
-                    if (prod) {
-                        await db.from('productos').update({ stock_actual: (prod.stock_actual || 0) - item.cantidad }).eq('id', prod.id);
-                        await db.from('movimientos_inventario').insert([{ producto_id: prod.id, tipo: 'salida_venta', cantidad: -item.cantidad, motivo: `Venta ${numero}`, referencia_id: facturaId }]);
+        );
+
+        if (error) {
+            console.error('Error guardando factura:', error);
+
+            alert(
+                'No se pudo confirmar la factura: ' +
+                error.message +
+                '\nComprueba el Histórico de Facturas antes de reintentar.'
+            );
+
+            return;
+        }
+
+        const facturaId = data.id;
+        const numero = data.numero;
+
+        solicitudFacturaPendiente = null;
+
+        showToast('Factura guardada: ' + numero);
+
+        facturaDetalle = [];
+        renderFacturaDetalle();
+
+        try {
+            await cargarDatosIniciales();
+        } catch (errorActualizacion) {
+            console.error(
+                'Factura guardada, pero falló la actualización:',
+                errorActualizacion
+            );
+        }
+
+        // =============================================
+        // ANTICIPOS DE CLIENTES
+        // =============================================
+
+        let anticipoAplicado = false;
+
+        if (clienteId) {
+
+            const { data: anticipos, error: errorAnticipos } =
+                await db.from('cobros')
+                    .select('*')
+                    .eq('cliente_id', clienteId)
+                    .eq('es_anticipado', true)
+                    .eq('aplicado', false);
+
+            if (errorAnticipos) {
+                console.error(
+                    'Error consultando anticipos:',
+                    errorAnticipos
+                );
+            }
+
+            if (anticipos && anticipos.length > 0) {
+
+                let totalAntUSD = 0;
+
+                anticipos.forEach(a => {
+                    totalAntUSD +=
+                        a.moneda === 'CUP'
+                            ? a.monto / (a.tasa_cambio || 970)
+                            : a.monto;
+                });
+
+                if (totalAntUSD > 0.01) {
+
+                    if (confirm(
+                        `El cliente ${clienteNombre} tiene un anticipo de $${totalAntUSD.toFixed(2)} USD. ¿Desea aplicarlo a esta factura?`
+                    )) {
+
+                        await aplicarAnticipo(
+                            facturaId,
+                            clienteId,
+                            data.total || items.reduce(
+                                (s, i) => s + i.precio * i.cantidad,
+                                0
+                            ) * (moneda === 'CUP' ? tasa : 1)
+                        );
+
+                        anticipoAplicado = true;
                     }
                 }
             }
-            showToast('Factura guardada: ' + numero);
-            facturaDetalle = []; renderFacturaDetalle(); await cargarDatosIniciales();
-
-            // Verificar si el cliente tiene anticipos disponibles (solo después de guardar la factura)
-            let anticipoAplicado = false;
-                if (clienteId) {
-                const { data: anticipos } = await db.from('cobros').select('*')
-                .eq('cliente_id', clienteId).eq('es_anticipado', true).eq('aplicado', false);
-                if (anticipos && anticipos.length > 0) {
-            let totalAntUSD = 0;
-            anticipos.forEach(a => { totalAntUSD += a.moneda === 'CUP' ? a.monto / (a.tasa_cambio || 970) : a.monto; });
-                if (totalAntUSD > 0.01) {
-                if (confirm(`💡 El cliente ${clienteNombre} tiene un anticipo de $${totalAntUSD.toFixed(2)} USD. ¿Desea aplicarlo a esta factura ahora?`)) {
-                await aplicarAnticipo(facturaId, clienteId, totalFactura);
-                anticipoAplicado = true;
-            }
         }
+
+        // =============================================
+        // COBRO INMEDIATO
+        // =============================================
+
+        if (cobrar && !anticipoAplicado) {
+
+            const totalBase = items.reduce(
+                (s, i) => s + i.precio * i.cantidad,
+                0
+            );
+
+            const totalFactura =
+                moneda === 'CUP'
+                    ? totalBase * tasa
+                    : totalBase;
+
+            abrirCobroDesdeFactura(facturaId, {
+                id: facturaId,
+                numero: numero,
+                cliente_nombre: clienteNombre,
+                moneda: moneda,
+                total: totalFactura,
+                tasa_cambio: tasa,
+                estado: 'emitida',
+                cliente_id: clienteId
+            });
+        }
+
+    } catch (err) {
+
+        console.error('Error general de facturación:', err);
+
+        alert(
+            'Error: ' +
+            (err.message || String(err)) +
+            '\nRevisa el Histórico de Facturas antes de reintentar.'
+        );
+
+    } finally {
+
+        guardandoFactura = false;
+
     }
 }
-
-                if (cobrar && !anticipoAplicado) {
-                abrirCobroDesdeFactura(facturaId, { id: facturaId, numero, cliente_nombre: clienteNombre, moneda, total: totalFactura, tasa_cambio: tasa, estado: 'emitida', cliente_id: clienteId });
-}
-        }
-
+        
 async function renderInventario() {
     await cargarProveedoresCache();
 
