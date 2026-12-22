@@ -3249,29 +3249,91 @@ function recalcularMontoPago() {
     document.getElementById('pagoSaldoInfo').innerText = `Saldo pendiente: $${saldoUSD.toFixed(2)} USD (equiv. ${moneda} ${monto.toFixed(2)})`;
 }
 
+// ===== PAGO A PROVEEDOR SEGURO (con idempotencia) =====
+let guardandoPagoProveedor = false;
+let solicitudPagoProveedorPendiente = null;
+
 async function confirmarPagoProveedor() {
-    const compraId = document.getElementById('pagoCompraId').value;
+    if (guardandoPagoProveedor) return;
+
+    const compraId = document.getElementById('pagoCompraId').value || null;
     const monto = parseFloat(document.getElementById('pagoMonto').value);
     const moneda = document.getElementById('pagoMoneda').value;
     const metodo = document.getElementById('pagoMetodo').value;
     const notas = document.getElementById('pagoNotas').value;
     const saldoUSD = parseFloat(document.getElementById('pagoSaldoUSD').value || 0);
+
     if (!monto || monto <= 0) { alert('Monto inválido'); return; }
+
     const tasa = getTasaCambio();
     const montoUSD = moneda === 'CUP' ? monto / tasa : monto;
-    if (montoUSD > saldoUSD + 0.01) { alert(`⛔ El monto ($${montoUSD.toFixed(2)} USD) supera la deuda ($${saldoUSD.toFixed(2)} USD).`); return; }
-    const { data: comp } = await db.from('compras').select('proveedor_id, proveedor_nombre').eq('id', compraId).single();
-    const { error } = await db.from('pagos_proveedor').insert([{
-        compra_id: compraId, monto, moneda, tasa_cambio: tasa, metodo,
-        fecha: new Date().toISOString().split('T')[0], notas,
-        es_anticipado: false, aplicado: false,
-        proveedor_id: comp?.proveedor_id || null, proveedor_nombre: comp?.proveedor_nombre || null
-    }]);
-    if (error) { alert('Error: ' + error.message); return; }
-    await actualizarEstadoCompra(compraId);
-    document.getElementById('modalPagoProveedor').classList.add('hidden');
-    showToast('Pago registrado');
-    await cargarCxP();
+
+    if (compraId && montoUSD > saldoUSD + 0.01) {
+        alert(`⛔ El monto ($${montoUSD.toFixed(2)} USD) supera la deuda ($${saldoUSD.toFixed(2)} USD).`);
+        return;
+    }
+
+    let provId = null, provNombre = null;
+    if (compraId) {
+        const { data: comp } = await db.from('compras').select('proveedor_id, proveedor_nombre').eq('id', compraId).single();
+        provId = comp?.proveedor_id || null;
+        provNombre = comp?.proveedor_nombre || null;
+    } else {
+        const sel = document.getElementById('pagoProveedorAnticipado');
+        if (sel) {
+            provId = sel.value;
+            provNombre = sel.options[sel.selectedIndex]?.textContent || null;
+        }
+    }
+
+    const fecha = new Date().toISOString().split('T')[0];
+
+    const contenido = JSON.stringify({ compraId, monto, moneda, metodo, fecha, provId });
+    if (!solicitudPagoProveedorPendiente || solicitudPagoProveedorPendiente.contenido !== contenido) {
+        solicitudPagoProveedorPendiente = { id: crypto.randomUUID(), contenido };
+    }
+
+    guardandoPagoProveedor = true;
+    const btnConfirmar = document.querySelector('#modalPagoProveedor .btn-success');
+    if (btnConfirmar) { btnConfirmar.disabled = true; btnConfirmar.textContent = '⏳ Guardando...'; }
+
+    try {
+        const { data, error } = await db.rpc('registrar_pago_proveedor_seguro', {
+            p_solicitud_id: solicitudPagoProveedorPendiente.id,
+            p_compra_id: compraId,
+            p_monto: monto,
+            p_moneda: moneda,
+            p_tasa_cambio: tasa,
+            p_metodo: metodo,
+            p_fecha: fecha,
+            p_notas: notas,
+            p_es_anticipado: !compraId,
+            p_proveedor_id: provId,
+            p_proveedor_nombre: provNombre
+        });
+
+        if (error) {
+            console.error('Error pago proveedor:', error);
+            alert('Error al registrar el pago: ' + error.message);
+            return;
+        }
+
+        solicitudPagoProveedorPendiente = null;
+
+        showToast('Pago registrado' + (data.repetida ? ' (ya existía)' : ''));
+
+        document.getElementById('modalPagoProveedor').classList.add('hidden');
+
+        if (!document.getElementById('comprasScreen').classList.contains('hidden')) {
+            try { await cargarCxP(); } catch (e) { console.error('Error recargando CxP:', e); }
+        }
+    } catch (err) {
+        console.error('Error general pago proveedor:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoPagoProveedor = false;
+        if (btnConfirmar) { btnConfirmar.disabled = false; btnConfirmar.textContent = 'Confirmar Pago'; }
+    }
 }
 
 // ===== HISTÓRICO DE PAGOS =====
