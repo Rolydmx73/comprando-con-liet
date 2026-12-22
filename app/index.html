@@ -2041,23 +2041,29 @@ async function abrirDetalleFactura(facturaId) {
         }));
         await db.from('compra_detalle').insert(detalleCompra);
     }
-    // Actualizar el estado del IR original (consignación) a 'pendiente' si aún está en 'recibido'
+     // Actualizar el estado del IR original (consignación) a 'pendiente' si aún está en 'recibido'
+    console.log('🔍 [DEBUG] Iniciando actualización de IR. proveedoresIds:', proveedoresIds);
     for (const provId of proveedoresIds) {
         const items = porProveedor[provId];
+        console.log('🔍 [DEBUG] Proveedor:', provId, 'items:', items.length);
         for (const item of items) {
+            console.log('🔍 [DEBUG] Item:', item.producto_id, 'costo:', item.costo_unitario, 'cantidad:', item.cantidad);
             if (item.producto_id) {
-                // Buscar todos los IR de consignación que contengan este producto
-                const { data: compraDet } = await db.from('compra_detalle')
+                const { data: compraDet, error: errCD } = await db.from('compra_detalle')
                     .select('compra_id')
                     .eq('producto_id', item.producto_id);
+                console.log('🔍 [DEBUG] compraDet:', compraDet, 'err:', errCD);
                 if (compraDet && compraDet.length > 0) {
                     for (const cd of compraDet) {
-                        const { data: compra } = await db.from('compras')
+                        const { data: compra, error: errC } = await db.from('compras')
                             .select('id, tipo_pago, estado')
                             .eq('id', cd.compra_id)
                             .single();
+                        console.log('🔍 [DEBUG] compra:', compra, 'err:', errC);
                         if (compra && compra.tipo_pago === 'consignacion' && compra.estado === 'recibido') {
-                            await db.from('compras').update({ estado: 'pendiente' }).eq('id', compra.id);
+                            console.log('🔍 [DEBUG] Actualizando compra a pendiente:', compra.id);
+                            const { error: errUpd } = await db.from('compras').update({ estado: 'pendiente' }).eq('id', compra.id);
+                            console.log('🔍 [DEBUG] update error:', errUpd);
                         }
                     }
                 }
