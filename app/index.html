@@ -2070,6 +2070,7 @@ async function abrirDetalleFactura(facturaId) {
             }
         }
     }
+  }
         async function abrirCobroDesdeFactura(facturaId, f) {
             if (f.estado === 'pagada') { alert('⛔ Esta factura ya está pagada.'); return; }
             if (f.estado === 'anulada') { alert('⛔ Esta factura está anulada.'); return; }
