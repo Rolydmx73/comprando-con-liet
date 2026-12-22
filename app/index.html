@@ -2046,28 +2046,24 @@ async function abrirDetalleFactura(facturaId) {
         const items = porProveedor[provId];
         for (const item of items) {
             if (item.producto_id) {
-                // Buscar el IR original que contenía este producto en consignación
+                // Buscar todos los IR de consignación que contengan este producto
                 const { data: compraDet } = await db.from('compra_detalle')
                     .select('compra_id')
-                    .eq('producto_id', item.producto_id)
-                    .order('creado_en', { ascending: false })
-                    .limit(1);
+                    .eq('producto_id', item.producto_id);
                 if (compraDet && compraDet.length > 0) {
-                    const compraId = compraDet[0].compra_id;
-                    const { data: compra } = await db.from('compras')
-                        .select('id, tipo_pago, estado')
-                        .eq('id', compraId)
-                        .single();
-                    if (compra && compra.tipo_pago === 'consignacion' && compra.estado === 'recibido') {
-                        await db.from('compras').update({ estado: 'pendiente' }).eq('id', compraId);
+                    for (const cd of compraDet) {
+                        const { data: compra } = await db.from('compras')
+                            .select('id, tipo_pago, estado')
+                            .eq('id', cd.compra_id)
+                            .single();
+                        if (compra && compra.tipo_pago === 'consignacion' && compra.estado === 'recibido') {
+                            await db.from('compras').update({ estado: 'pendiente' }).eq('id', compra.id);
+                        }
                     }
                 }
             }
         }
     }
-    // Marcar la factura como CxP generada
-    await db.from('facturas').update({ consignacion_cxp_generada: true }).eq('id', facturaId);
-}
         async function abrirCobroDesdeFactura(facturaId, f) {
             if (f.estado === 'pagada') { alert('⛔ Esta factura ya está pagada.'); return; }
             if (f.estado === 'anulada') { alert('⛔ Esta factura está anulada.'); return; }
