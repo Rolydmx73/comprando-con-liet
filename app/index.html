@@ -2041,7 +2041,30 @@ async function abrirDetalleFactura(facturaId) {
         }));
         await db.from('compra_detalle').insert(detalleCompra);
     }
-
+    // Actualizar el estado del IR original (consignación) a 'pendiente' si aún está en 'recibido'
+    for (const provId of proveedoresIds) {
+        const items = porProveedor[provId];
+        for (const item of items) {
+            if (item.producto_id) {
+                // Buscar el IR original que contenía este producto en consignación
+                const { data: compraDet } = await db.from('compra_detalle')
+                    .select('compra_id')
+                    .eq('producto_id', item.producto_id)
+                    .order('creado_en', { ascending: false })
+                    .limit(1);
+                if (compraDet && compraDet.length > 0) {
+                    const compraId = compraDet[0].compra_id;
+                    const { data: compra } = await db.from('compras')
+                        .select('id, tipo_pago, estado')
+                        .eq('id', compraId)
+                        .single();
+                    if (compra && compra.tipo_pago === 'consignacion' && compra.estado === 'recibido') {
+                        await db.from('compras').update({ estado: 'pendiente' }).eq('id', compraId);
+                    }
+                }
+            }
+        }
+    }
     // Marcar la factura como CxP generada
     await db.from('facturas').update({ consignacion_cxp_generada: true }).eq('id', facturaId);
 }
