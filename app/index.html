@@ -2066,48 +2066,93 @@ async function abrirDetalleFactura(facturaId) {
             recalcularMontoCobro();
             document.getElementById('modalCobro').classList.remove('hidden');
         }
-        async function confirmarCobro() {
-            const facturaId = document.getElementById('cobroFacturaId').value;
-            const monto = parseFloat(document.getElementById('cobroMonto').value);
-            const moneda = document.getElementById('cobroMoneda').value;
-            const metodo = document.getElementById('cobroMetodo').value;
-            const notas = document.getElementById('cobroNotas').value;
-            const saldoUSD = parseFloat(document.getElementById('cobroSaldoFactura').value || 0);
-            if (!monto || monto <= 0) { alert('Monto inválido'); return; }
-            const tasa = getTasaCambio();
-            const montoUSD = moneda === 'CUP' ? monto / tasa : monto;
-            if (facturaId && montoUSD > saldoUSD + 0.01) {
-                alert(`⛔ Acceso denegado: el monto ($${montoUSD.toFixed(2)} USD) supera la deuda de esta factura ($${saldoUSD.toFixed(2)} USD).`);
-                return;
-            }
-            let clienteId = null, clienteNombre = null;
-            if (facturaId) {
-                const { data: fact } = await db.from('facturas').select('cliente_id, cliente_nombre').eq('id', facturaId).single();
-                clienteId = fact?.cliente_id || null;
-                clienteNombre = fact?.cliente_nombre || null;
-            } else {
-                const sel = document.getElementById('cobroClienteAnticipado');
-                if (sel) {
-                    clienteId = sel.value;
-                    clienteNombre = sel.options[sel.selectedIndex]?.textContent || null;
-                }
-            }
-                const { error } = await db.from('cobros').insert([{
-                    factura_id: facturaId || null, monto, moneda, tasa_cambio: tasa, metodo,
-                    fecha: new Date().toISOString().split('T')[0], notas,
-                    es_anticipado: !facturaId,
-                    aplicado: false,
-                    cliente_id: clienteId,
-                    cliente_nombre: clienteNombre
-                }]);
-            if (error) { alert('Error: ' + error.message); return; }
-            if (facturaId) await actualizarEstadoFactura(facturaId);
-            if (facturaId) await generarCxPConsignacion(facturaId);
-            document.getElementById('modalCobro').classList.add('hidden');
-            showToast('Cobro registrado');
-            if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
-            if (!document.getElementById('cobrosScreen').classList.contains('hidden')) cargarCobrosPendientes();
+// ===== COBRO SEGURO (con idempotencia) =====
+let guardandoCobro = false;
+let solicitudCobroPendiente = null;
+
+async function confirmarCobro() {
+    if (guardandoCobro) return;
+
+    const facturaId = document.getElementById('cobroFacturaId').value || null;
+    const monto = parseFloat(document.getElementById('cobroMonto').value);
+    const moneda = document.getElementById('cobroMoneda').value;
+    const metodo = document.getElementById('cobroMetodo').value;
+    const notas = document.getElementById('cobroNotas').value;
+    const saldoUSD = parseFloat(document.getElementById('cobroSaldoFactura').value || 0);
+
+    if (!monto || monto <= 0) { alert('Monto inválido'); return; }
+
+    const tasa = getTasaCambio();
+    const montoUSD = moneda === 'CUP' ? monto / tasa : monto;
+
+    if (facturaId && montoUSD > saldoUSD + 0.01) {
+        alert(`⛔ Acceso denegado: el monto ($${montoUSD.toFixed(2)} USD) supera la deuda de esta factura ($${saldoUSD.toFixed(2)} USD).`);
+        return;
+    }
+
+    let clienteId = null, clienteNombre = null;
+    if (facturaId) {
+        const { data: fact } = await db.from('facturas').select('cliente_id, cliente_nombre').eq('id', facturaId).single();
+        clienteId = fact?.cliente_id || null;
+        clienteNombre = fact?.cliente_nombre || null;
+    } else {
+        const sel = document.getElementById('cobroClienteAnticipado');
+        if (sel) {
+            clienteId = sel.value;
+            clienteNombre = sel.options[sel.selectedIndex]?.textContent || null;
         }
+    }
+
+    const fecha = new Date().toISOString().split('T')[0];
+
+    // Contenido para idempotencia
+    const contenido = JSON.stringify({ facturaId, monto, moneda, metodo, fecha, clienteId });
+    if (!solicitudCobroPendiente || solicitudCobroPendiente.contenido !== contenido) {
+        solicitudCobroPendiente = { id: crypto.randomUUID(), contenido };
+    }
+
+    guardandoCobro = true;
+    const btnConfirmar = document.querySelector('#modalCobro .btn-success');
+    if (btnConfirmar) { btnConfirmar.disabled = true; btnConfirmar.textContent = '⏳ Guardando...'; }
+
+    try {
+        const { data, error } = await db.rpc('registrar_cobro_seguro', {
+            p_solicitud_id: solicitudCobroPendiente.id,
+            p_factura_id: facturaId,
+            p_monto: monto,
+            p_moneda: moneda,
+            p_tasa_cambio: tasa,
+            p_metodo: metodo,
+            p_fecha: fecha,
+            p_notas: notas,
+            p_cliente_id: clienteId,
+            p_cliente_nombre: clienteNombre,
+            p_es_anticipado: !facturaId
+        });
+
+        if (error) {
+            console.error('Error cobro:', error);
+            alert('Error al registrar el cobro: ' + error.message);
+            return;
+        }
+
+        solicitudCobroPendiente = null;
+
+        if (facturaId) await actualizarEstadoFactura(facturaId);
+        if (facturaId) await generarCxPConsignacion(facturaId);
+
+        document.getElementById('modalCobro').classList.add('hidden');
+        showToast('Cobro registrado' + (data.repetida ? ' (ya existía)' : ''));
+        if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
+        if (!document.getElementById('cobrosScreen').classList.contains('hidden')) cargarCobrosPendientes();
+    } catch (err) {
+        console.error('Error general cobro:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoCobro = false;
+        if (btnConfirmar) { btnConfirmar.disabled = false; btnConfirmar.textContent = 'Confirmar Cobro'; }
+    }
+}
 
 async function renderCxCLista() {
     const sel = document.getElementById('cxcClienteSelect');
