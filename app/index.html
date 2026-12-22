@@ -2827,241 +2827,98 @@ function calcularTotalRecepcion() {
     if (moneda === 'CUP') total *= tasa;
     document.getElementById('recTotal').innerText = `${moneda} ${total.toFixed(2)}`;
 }
-// =============================================
-// LIET ERP
-// GUARDADO SEGURO DE RECEPCIONES
-// =============================================
-
+// ===== RECEPCIÓN SEGURA (con idempotencia) =====
 let guardandoRecepcion = false;
 let solicitudRecepcionPendiente = null;
 
 async function guardarRecepcion() {
-
-    // Evitar dos guardados simultáneos
     if (guardandoRecepcion) return;
 
-    // Validar que existan productos
-    if (recDetalleActual.length === 0) {
-        alert('Agrega productos a la recepción');
-        return;
-    }
+    if (recDetalleActual.length === 0) { alert('Agrega productos'); return; }
 
-    // Obtener proveedor seleccionado
-    const proveedorId =
-        document.getElementById('recProveedor').value;
+    const proveedorId = document.getElementById('recProveedor').value;
+    if (!proveedorId) { alert('Selecciona un proveedor'); return; }
 
-    if (!proveedorId) {
-        alert('Selecciona un proveedor');
-        return;
-    }
+    const proveedorNombre = document.getElementById('recProveedorInput').value.trim() || '';
+    const tipoPago = document.getElementById('recTipoPago').value;
+    const moneda = document.getElementById('recMoneda').value;
+    const tasa = parseFloat(document.getElementById('recTasa').value) || getTasaCambio();
+    const fecha = new Date().toISOString().split('T')[0];
+    const notas = document.getElementById('recNotas').value || '';
 
-    // Validar que todos los productos pertenezcan
-    // al proveedor seleccionado
+    if (!Number.isFinite(tasa) || tasa <= 0) { alert('Tasa de cambio inválida'); return; }
+
+    // Validar que todos los productos pertenecen al proveedor
     for (const item of recDetalleActual) {
-
-        const prod = productosCache.find(
-            p => String(p.id) === String(item.producto_id)
-        );
-
-        if (
-            !prod ||
-            String(prod.proveedor_id) !== String(proveedorId)
-        ) {
-            alert(
-                'El producto ' + item.nombre +
-                ' no pertenece al proveedor seleccionado.'
-            );
-            return;
-        }
-
-        if (
-            !Number.isFinite(Number(item.cantidad)) ||
-            Number(item.cantidad) <= 0 ||
-            !Number.isFinite(Number(item.costo)) ||
-            Number(item.costo) < 0
-        ) {
-            alert(
-                'Cantidad o costo inválido en ' + item.nombre
-            );
+        const prod = productosCache.find(p => p.id === item.producto_id);
+        if (!prod || prod.proveedor_id !== proveedorId) {
+            alert(`⚠️ El producto ${item.nombre} no pertenece al proveedor seleccionado.`);
             return;
         }
     }
 
-    // Datos comerciales
-    const tipoPago =
-        document.getElementById('recTipoPago').value;
-
-    const moneda =
-        document.getElementById('recMoneda').value;
-
-    const tasaIntroducida =
-        parseFloat(
-            document.getElementById('recTasa').value
-        );
-
-    const tasa = tasaIntroducida || getTasaCambio();
-
-    if (!Number.isFinite(Number(tasa)) || Number(tasa) <= 0) {
-        alert('La tasa de cambio no es válida');
-        return;
-    }
-
-    const notas =
-        document.getElementById('recNotas').value;
-
-    const fecha =
-        new Date().toISOString().split('T')[0];
-
-    // Preparar productos para Supabase
-    const items = recDetalleActual.map(item => ({
-        producto_id: item.producto_id,
-        cantidad: Number(item.cantidad),
-        costo: Number(item.costo)
+    const items = recDetalleActual.map(i => ({
+        producto_id: i.producto_id,
+        cantidad: Number(i.cantidad),
+        costo: Number(i.costo)
     }));
 
-    // Identificar de forma única esta solicitud.
-    // Si se repite exactamente el mismo envío,
-    // reutilizamos su identificador.
-    const contenidoSolicitud = JSON.stringify({
-        proveedorId,
-        tipoPago,
-        moneda,
-        tasa,
-        fecha,
-        notas,
-        items
-    });
+    for (const item of items) {
+        if (!Number.isInteger(item.cantidad) || item.cantidad <= 0 || !Number.isFinite(item.costo) || item.costo < 0) {
+            alert('Hay cantidades o costos inválidos');
+            return;
+        }
+    }
 
-    if (
-        !solicitudRecepcionPendiente ||
-        solicitudRecepcionPendiente.contenido !== contenidoSolicitud
-    ) {
-        solicitudRecepcionPendiente = {
-            id: crypto.randomUUID(),
-            contenido: contenidoSolicitud
-        };
+    const contenido = JSON.stringify({ proveedorId, tipoPago, moneda, tasa, fecha, notas, items });
+    if (!solicitudRecepcionPendiente || solicitudRecepcionPendiente.contenido !== contenido) {
+        solicitudRecepcionPendiente = { id: crypto.randomUUID(), contenido };
     }
 
     guardandoRecepcion = true;
+    const btnGuardar = document.querySelector('#modalRecepcion .btn-success');
+    if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = '⏳ Guardando...'; }
 
     try {
+        const { data, error } = await db.rpc('guardar_recepcion_segura', {
+            p_solicitud_id: solicitudRecepcionPendiente.id,
+            p_proveedor_id: proveedorId,
+            p_proveedor_nombre: proveedorNombre,
+            p_tipo_pago: tipoPago,
+            p_fecha: fecha,
+            p_moneda: moneda,
+            p_tasa_cambio: tasa,
+            p_notas: notas,
+            p_items: items
+        });
 
-        // Ejecutar la transacción en Supabase
-        const { data, error } = await db.rpc(
-            'guardar_recepcion_segura',
-            {
-                p_solicitud_id:
-                    solicitudRecepcionPendiente.id,
-
-                p_proveedor_id: proveedorId,
-
-                p_tipo_pago: tipoPago,
-
-                p_moneda: moneda,
-
-                p_tasa: Number(tasa),
-
-                p_fecha: fecha,
-
-                p_notas: notas,
-
-                p_items: items
-            }
-        );
-
-        // Comprobar errores
         if (error) {
-            console.error(
-                'Error al guardar recepción:',
-                error
-            );
-
-            alert(
-                'No se pudo confirmar la recepción: ' +
-                error.message +
-                '\nComprueba el Histórico IR antes de intentarlo de nuevo.'
-            );
-
+            console.error('Error recepción:', error);
+            alert('Error al guardar la recepción: ' + error.message);
             return;
         }
 
-        // Guardado confirmado
-        const numero = data;
-
         solicitudRecepcionPendiente = null;
 
-        showToast(
-            'Recepción guardada correctamente: ' + numero
-        );
+        showToast('Recepción guardada: ' + data.numero + (data.repetida ? ' (ya existía)' : ''));
 
-        // Limpiar formulario
         recDetalleActual = [];
-
         renderRecDetalle();
+        document.getElementById('modalRecepcion').classList.add('hidden');
 
-        document.getElementById(
-            'modalRecepcion'
-        ).classList.add('hidden');
+        try { await cargarDatosIniciales(); } catch (e) { console.error('Error actualizando datos:', e); }
 
-        // Actualizar información del ERP
-        try {
-
-            await cargarDatosIniciales();
-
-            if (
-                !document.getElementById('comprasScreen')
-                    .classList.contains('hidden')
-            ) {
-                await cargarRecepciones();
-            }
-
-            if (
-                !document.getElementById('inventarioScreen')
-                    .classList.contains('hidden')
-            ) {
-                renderInventario();
-            }
-
-            if (
-                !document.getElementById('mayorScreen')
-                    .classList.contains('hidden')
-            ) {
-                renderMayor();
-            }
-
-        } catch (errorActualizacion) {
-
-            console.error(
-                'Recepción guardada, pero falló la actualización de pantalla:',
-                errorActualizacion
-            );
-
-            alert(
-                'La recepción ' + numero +
-                ' se guardó, pero no se pudieron actualizar todas las pantallas.'
-            );
-        }
-
+        if (!document.getElementById('comprasScreen').classList.contains('hidden')) cargarRecepciones();
+        if (!document.getElementById('inventarioScreen').classList.contains('hidden')) renderInventario();
+        if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
     } catch (err) {
-
-        console.error(
-            'Error general en recepción:',
-            err
-        );
-
-        alert(
-            'No se pudo confirmar el guardado: ' +
-            (err.message || String(err)) +
-            '\nRevisa el Histórico IR antes de reintentar.'
-        );
-
+        console.error('Error general recepción:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
     } finally {
-
         guardandoRecepcion = false;
-
+        if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar Recepción'; }
     }
 }
-
 
 // ===== HISTÓRICO DE RECEPCIONES (IR) =====
 async function cargarRecepciones() {
