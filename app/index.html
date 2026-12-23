@@ -5616,19 +5616,47 @@ async function cargarHistorialDevCompra() {
     data.forEach(d => {
         const div = document.createElement('div');
         div.className = 'list-item';
-        div.innerHTML = `<strong>${d.numero} — ${d.proveedor_nombre || '—'}</strong><small>📅 ${d.fecha} | 💵 $${parseFloat(d.total || 0).toFixed(2)}</small>${d.motivo ? `<br><small>📝 ${d.motivo}</small>` : ''}`;
+        div.innerHTML = `
+            <strong>${d.numero} — ${d.proveedor_nombre || '—'}</strong>
+            <small>📅 ${d.fecha} | 💵 $${parseFloat(d.total || 0).toFixed(2)} | ${d.estado || 'emitida'}</small>
+            ${d.motivo ? `<br><small>📝 ${d.motivo}</small>` : ''}
+            <button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verDetalleDevCompra('${d.id}')">👁️ Ver detalle</button>
+            <button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarDevCompra('${d.id}')">🗑️ Eliminar</button>
+        `;
         cont.appendChild(div);
     });
 }
 
-// Listener global para ocultar la lista de IR
-document.addEventListener('click', (e) => {
-    const lista = document.getElementById('devCompraIRLista');
-    const input = document.getElementById('devCompraIRInput');
-    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
-        lista.style.display = 'none';
+async function verDetalleDevCompra(id) {
+    const { data: d } = await db.from('devoluciones_compra').select('*').eq('id', id).single();
+    if (!d) return;
+    const { data: det } = await db.from('devolucion_compra_detalle').select('*').eq('devolucion_id', id);
+    let html = `<h3>Devolución ${d.numero}</h3>`;
+    html += `<p><b>Proveedor:</b> ${d.proveedor_nombre || '—'}</p>`;
+    html += `<p><b>Fecha:</b> ${d.fecha} | <b>Total:</b> $${parseFloat(d.total || 0).toFixed(2)}</p>`;
+    html += `<p><b>Motivo:</b> ${d.motivo || '—'}</p>`;
+    html += `<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Costo</th><th>Subtotal</th></tr></thead><tbody>`;
+    for (const x of (det || [])) {
+        const { data: p } = await db.from('productos').select('codigo, nombre').eq('id', x.producto_id).single();
+        html += `<tr><td>${p?.codigo || 's/c'} - ${p?.nombre || '—'}</td><td>${x.cantidad}</td><td>$${parseFloat(x.costo_unitario || 0).toFixed(2)}</td><td>$${parseFloat(x.subtotal || 0).toFixed(2)}</td></tr>`;
     }
-});        
+    html += '</tbody></table>';
+    // Mostrar en un alert o en un div (por simplicidad, alert)
+    alert(html.replace(/<[^>]+>/g, ''));
+}
+
+async function eliminarDevCompra(id) {
+    if (!confirm('¿Eliminar esta devolución? Se revertirá el stock y la nota de crédito.')) return;
+    try {
+        const { data, error } = await db.rpc('eliminar_devolucion_compra_segura', { p_devolucion_id: id });
+        if (error) { alert('Error: ' + error.message); return; }
+        showToast('Devolución eliminada');
+        await cargarDatosIniciales();
+        await cargarHistorialDevCompra();
+    } catch (err) {
+        alert('Error inesperado: ' + (err.message || String(err)));
+    }
+}      
         
     </script>
 </body>
