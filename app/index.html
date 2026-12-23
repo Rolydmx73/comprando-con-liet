@@ -3595,7 +3595,7 @@ async function editarPagoProv(id) {
 let eliminandoPagoProv = false;
 
 async function eliminarPagoProv(id, compraId) {
-    if (eliminandoPagoProv) return;
+    if (eliminandoPagoProv) return; 
     if (!confirm('¿Eliminar este pago?')) return;
 
     eliminandoPagoProv = true;
