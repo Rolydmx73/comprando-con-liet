@@ -177,7 +177,7 @@
     class="btn btn-primary"
     onclick="guardarFactura(true)">
     Guardar y Cobrar
-</button>
+</button>          
 
 <div id="estadoGuardadoFactura"
      role="status"
@@ -188,6 +188,7 @@
 
             <div id="facturasScreen" class="hidden">
                 <h3>📄 Histórico de Facturas</h3>
+                <button class="btn btn-danger" style="padding:8px; font-size:0.9em; margin-bottom:10px;" onclick="showScreen('devolucionesVentaScreen')">↩️ Devoluciones de venta</button>  
                 <div class="card" style="padding:10px;">
                     <label>Buscar (Nº factura, cliente, producto):</label>
                     <input type="text" id="filtroFacturaTexto" oninput="cargarFacturas()" placeholder="FAC-2026-001, cliente, código...">
@@ -343,7 +344,60 @@
     </div>
     <div class="totales-inv" id="totalesDevCompra"></div>
     <div id="histDevCompraLista"></div>
-</div>    
+</div>  
+            
+<!-- DEVOLUCIONES DE VENTA -->
+<div id="devolucionesVentaScreen" class="hidden">
+    <h3>↩️ Devoluciones de Venta</h3>
+    <div class="card" style="padding:10px;">
+        <label>Factura a devolver:</label>
+        <div style="position:relative;">
+            <input type="text" id="devVentaFacturaInput" placeholder="🔍 Buscar factura (número o cliente)..." oninput="filtrarFacturaDevolucion()" onfocus="mostrarListaFacturaDevolucion()" autocomplete="off">
+            <input type="hidden" id="devVentaFacturaId" value="">
+            <input type="hidden" id="devVentaClienteId" value="">
+            <input type="hidden" id="devVentaClienteNombre" value="">
+            <div id="devVentaFacturaLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="cargarProductosFacturaDevolucion()">🔍 Cargar productos de la factura</button>
+        <div id="devVentaProductos"></div>
+        <label>Motivo (opcional):</label>
+        <input type="text" id="devVentaMotivo" placeholder="Motivo de la devolución...">
+        <div class="total-row"><span>Total devolución:</span><span id="devVentaTotal">$0.00</span></div>
+        <button class="btn btn-danger" onclick="registrarDevolucionVenta()">↩️ Registrar devolución</button>
+    </div>
+
+    <h4>📜 Histórico de devoluciones de venta</h4>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Cliente:</label>
+                <div style="position:relative;">
+                    <input type="text" id="filtroDevVentaCliInput" placeholder="🔍 Buscar cliente..." oninput="filtrarHistDevVenta()" onfocus="mostrarListaCliDevVenta()" autocomplete="off">
+                    <input type="hidden" id="filtroDevVentaCli" value="todos">
+                    <div id="filtroDevVentaCliLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+                </div>
+            </div>
+            <div>
+                <label>Desde:</label>
+                <input type="date" id="filtroDevVentaDesde" onchange="filtrarHistDevVenta()">
+            </div>
+        </div>
+        <div class="row-2">
+            <div>
+                <label>Hasta:</label>
+                <input type="date" id="filtroDevVentaHasta" onchange="filtrarHistDevVenta()">
+            </div>
+            <div>
+                <label>Buscar:</label>
+                <input type="text" id="filtroDevVentaTexto" oninput="filtrarHistDevVenta()" placeholder="Nº devolución, motivo...">
+            </div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosDevVenta()">🗑️ Limpiar filtros</button>
+    </div>
+    <div class="totales-inv" id="totalesDevVenta"></div>
+    <div id="histDevVentaLista"></div>
+</div>
+            
 <!-- NOTAS DE CRÉDITO -->
 <div id="notasCreditoScreen" class="hidden">
     <h3>🧾 Notas de Crédito</h3>
@@ -862,7 +916,15 @@
         <div id="detalleDevCompraCont"></div>
         <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalDetalleDevCompra').classList.add('hidden')">Cerrar</button>
     </div>
-</div>  
+</div> 
+        
+ <!-- Modal detalle devolución venta -->
+<div id="modalDetalleDevVenta" class="modal hidden">
+    <div class="modal-content">
+        <div id="detalleDevVentaCont"></div>
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="document.getElementById('modalDetalleDevVenta').classList.add('hidden')">Cerrar</button>
+    </div>
+</div>       
     
     <div class="toast" id="toast"></div>
 
@@ -968,6 +1030,7 @@ verificarSesion();
             if (screenId === 'desgloseScreen') { inicializarDesglose(); }
             if (screenId === 'reportesScreen') { inicializarReporteER(); }
             if (screenId === 'devolucionesCompraScreen') { cargarHistorialDevCompra(); }
+            if (screenId === 'devolucionesVentaScreen') { cargarHistorialDevVenta(); }
             if (screenId === 'notasCreditoScreen') { renderNotasCredito(); }
         }
         function goBack() {
@@ -5885,6 +5948,255 @@ async function aplicarNotaACompra(notaId, proveedorId) {
         alert('Error inesperado: ' + (err.message || String(err)));
     }
 }
+
+ // ===== MÓDULO DE DEVOLUCIONES DE VENTA =====
+let devVentaItems = [];
+let guardandoDevVenta = false;
+let solicitudDevVentaPendiente = null;
+
+// Combobox de factura para devolución
+function mostrarListaFacturaDevolucion() {
+    const lista = document.getElementById('devVentaFacturaLista');
+    if (!lista) return;
+    renderListaFacturaDevolucion();
+    lista.style.display = 'block';
+}
+function filtrarFacturaDevolucion() {
+    renderListaFacturaDevolucion();
+}
+async function renderListaFacturaDevolucion() {
+    const q = (document.getElementById('devVentaFacturaInput').value || '').toLowerCase();
+    const lista = document.getElementById('devVentaFacturaLista');
+    lista.innerHTML = '';
+    const { data: facturas } = await db.from('facturas').select('id, numero, cliente_id, cliente_nombre, fecha, estado, moneda, tasa_cambio').not('estado', 'in', '("anulada","devuelta_total")').order('fecha', { ascending: false }).limit(100);
+    const filtradas = (facturas || []).filter(f => (f.numero || '').toLowerCase().includes(q) || (f.cliente_nombre || '').toLowerCase().includes(q));
+    if (filtradas.length === 0) {
+        lista.innerHTML = '<div style="padding:8px;color:#999;">Sin resultados</div>';
+        return;
+    }
+    filtradas.forEach(f => {
+        const div = document.createElement('div');
+        div.style.padding = '8px'; div.style.cursor = 'pointer'; div.style.borderBottom = '1px solid #eee';
+        div.innerText = `${f.numero} — ${f.cliente_nombre || 'CLIENTE TIENDA'} (${f.estado})`;
+        div.onclick = () => {
+            document.getElementById('devVentaFacturaId').value = f.id;
+            document.getElementById('devVentaFacturaInput').value = `${f.numero} — ${f.cliente_nombre || 'CLIENTE TIENDA'}`;
+            document.getElementById('devVentaClienteId').value = f.cliente_id || '';
+            document.getElementById('devVentaClienteNombre').value = f.cliente_nombre || '';
+            document.getElementById('devVentaFacturaLista').style.display = 'none';
+            cargarProductosFacturaDevolucion();
+        };
+        lista.appendChild(div);
+    });
+}
+
+async function cargarProductosFacturaDevolucion() {
+    const facturaId = document.getElementById('devVentaFacturaId').value;
+    const cont = document.getElementById('devVentaProductos');
+    if (!facturaId) { cont.innerHTML = '<p style="color:#999;">Selecciona una factura primero.</p>'; return; }
+    cont.innerHTML = '<p>Cargando...</p>';
+    const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+    if (!detalle || detalle.length === 0) { cont.innerHTML = '<p style="color:#999;">Sin productos en esta factura.</p>'; return; }
+    let html = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Vendido</th><th>Ya devuelto</th><th>Devolver</th></tr></thead><tbody>';
+    devVentaItems = [];
+    for (const d of detalle) {
+        const { data: prod } = await db.from('productos').select('nombre, codigo').eq('id', d.producto_id).single();
+        const { data: devs } = await db.from('devolucion_venta_detalle').select('cantidad').eq('producto_id', d.producto_id);
+        let yaDevuelto = 0;
+        (devs || []).forEach(dv => { yaDevuelto += dv.cantidad || 0; });
+        const disponible = (d.cantidad || 0) - yaDevuelto;
+        devVentaItems.push({ producto_id: d.producto_id, nombre: prod?.nombre || '—', codigo: prod?.codigo || 's/c', precio: d.precio_unitario || 0, cantidad: 0, disponible });
+        html += `<tr>
+            <td>${prod?.codigo || 's/c'} - ${prod?.nombre || '—'}</td>
+            <td>${d.cantidad}</td>
+            <td>${yaDevuelto}</td>
+            <td><input type="number" min="0" max="${disponible}" step="1" id="devVCant_${d.producto_id}" value="0" oninput="recalcularDevVenta()" style="width:70px; padding:6px; margin:0;"></td>
+        </tr>`;
+    }
+    html += '</tbody></table>';
+    cont.innerHTML = html;
+    recalcularDevVenta();
+}
+
+function recalcularDevVenta() {
+    let total = 0;
+    devVentaItems.forEach(item => {
+        const input = document.getElementById(`devVCant_${item.producto_id}`);
+        const cant = input ? (parseInt(input.value) || 0) : 0;
+        item.cantidad = cant;
+        total += cant * item.precio;
+    });
+    document.getElementById('devVentaTotal').innerText = `$${total.toFixed(2)}`;
+}
+
+async function registrarDevolucionVenta() {
+    if (guardandoDevVenta) return;
+    if (devVentaItems.length === 0) { alert('Carga los productos de una factura primero'); return; }
+    const items = devVentaItems.filter(i => i.cantidad > 0).map(i => ({
+        producto_id: i.producto_id,
+        cantidad: i.cantidad,
+        precio: i.precio
+    }));
+    if (items.length === 0) { alert('Selecciona al menos un producto con cantidad a devolver'); return; }
+
+    const facturaId = document.getElementById('devVentaFacturaId').value;
+    const clienteId = document.getElementById('devVentaClienteId').value;
+    const clienteNombre = document.getElementById('devVentaClienteNombre').value;
+    const motivo = document.getElementById('devVentaMotivo').value;
+
+    const contenido = JSON.stringify({ facturaId, clienteId, motivo, items });
+    if (!solicitudDevVentaPendiente || solicitudDevVentaPendiente.contenido !== contenido) {
+        solicitudDevVentaPendiente = { id: crypto.randomUUID(), contenido };
+    }
+
+    guardandoDevVenta = true;
+    try {
+        const { data, error } = await db.rpc('registrar_devolucion_venta_segura', {
+            p_solicitud_id: solicitudDevVentaPendiente.id,
+            p_factura_id: facturaId,
+            p_cliente_id: clienteId,
+            p_cliente_nombre: clienteNombre,
+            p_fecha: new Date().toISOString().split('T')[0],
+            p_motivo: motivo,
+            p_items: items
+        });
+        if (error) { alert('Error: ' + error.message); return; }
+        solicitudDevVentaPendiente = null;
+        showToast('Devolución registrada: ' + data.numero);
+        devVentaItems = [];
+        document.getElementById('devVentaProductos').innerHTML = '';
+        document.getElementById('devVentaTotal').innerText = '$0.00';
+        document.getElementById('devVentaMotivo').value = '';
+        await cargarDatosIniciales();
+        await filtrarHistDevVenta();
+    } catch (err) {
+        console.error('Error general devolución venta:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoDevVenta = false;
+    }
+}
+
+async function cargarHistorialDevVenta() {
+    await filtrarHistDevVenta();
+}
+
+async function filtrarHistDevVenta() {
+    const cont = document.getElementById('histDevVentaLista'); if (!cont) return;
+    cont.innerHTML = '<p>Cargando...</p>';
+    const cliId = document.getElementById('filtroDevVentaCli').value || 'todos';
+    const desde = document.getElementById('filtroDevVentaDesde').value;
+    const hasta = document.getElementById('filtroDevVentaHasta').value;
+    const q = (document.getElementById('filtroDevVentaTexto').value || '').toLowerCase();
+
+    let query = db.from('devoluciones_venta').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
+    if (cliId !== 'todos') query = query.eq('cliente_id', cliId);
+    if (desde) query = query.gte('fecha', desde);
+    if (hasta) query = query.lte('fecha', hasta);
+    const { data } = await query;
+    let filtrados = data || [];
+    if (q) filtrados = filtrados.filter(d => (d.numero || '').toLowerCase().includes(q) || (d.motivo || '').toLowerCase().includes(q));
+
+    const totalUSD = filtrados.reduce((s, d) => s + (parseFloat(d.total) || 0), 0);
+    document.getElementById('totalesDevVenta').innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Devoluciones</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD</span></div>`;
+
+    if (filtrados.length === 0) { cont.innerHTML = '<p style="text-align:center;color:#999;">No hay devoluciones que coincidan.</p>'; return; }
+    cont.innerHTML = '';
+    filtrados.forEach(d => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `
+            <strong>${d.numero} — ${d.cliente_nombre || 'CLIENTE TIENDA'}</strong>
+            <small>📅 ${d.fecha} | 💵 $${parseFloat(d.total || 0).toFixed(2)} | ${d.estado || 'emitida'}</small>
+            ${d.motivo ? `<br><small>📝 ${d.motivo}</small>` : ''}
+            <button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verDetalleDevVenta('${d.id}')">👁️ Ver detalle</button>
+            <button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarDevVenta('${d.id}')">🗑️ Eliminar</button>
+        `;
+        cont.appendChild(div);
+    });
+}
+
+function limpiarFiltrosDevVenta() {
+    document.getElementById('filtroDevVentaCli').value = 'todos';
+    document.getElementById('filtroDevVentaCliInput').value = '';
+    document.getElementById('filtroDevVentaDesde').value = '';
+    document.getElementById('filtroDevVentaHasta').value = '';
+    document.getElementById('filtroDevVentaTexto').value = '';
+    filtrarHistDevVenta();
+}
+
+async function verDetalleDevVenta(id) {
+    const { data: d } = await db.from('devoluciones_venta').select('*').eq('id', id).single();
+    if (!d) return;
+    const { data: det } = await db.from('devolucion_venta_detalle').select('*').eq('devolucion_id', id);
+    let html = `<h3 style="margin-top:0;">Devolución ${d.numero}</h3>`;
+    html += `<p><b>Cliente:</b> ${d.cliente_nombre || 'CLIENTE TIENDA'}</p>`;
+    html += `<p><b>Fecha:</b> ${d.fecha} | <b>Total:</b> $${parseFloat(d.total || 0).toFixed(2)}</p>`;
+    html += `<p><b>Motivo:</b> ${d.motivo || '—'}</p>`;
+    html += `<table class="kardex-table"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead><tbody>`;
+    for (const x of (det || [])) {
+        const { data: p } = await db.from('productos').select('codigo, nombre').eq('id', x.producto_id).single();
+        html += `<tr><td>${p?.codigo || 's/c'} - ${p?.nombre || '—'}</td><td>${x.cantidad}</td><td>$${parseFloat(x.precio_unitario || 0).toFixed(2)}</td><td>$${parseFloat(x.subtotal || 0).toFixed(2)}</td></tr>`;
+    }
+    html += '</tbody></table>';
+    document.getElementById('detalleDevVentaCont').innerHTML = html;
+    document.getElementById('modalDetalleDevVenta').classList.remove('hidden');
+}
+
+async function eliminarDevVenta(id) {
+    if (!confirm('¿Eliminar esta devolución? Se revertirá el stock y la nota de crédito.')) return;
+    try {
+        const { data, error } = await db.rpc('eliminar_devolucion_venta_segura', { p_devolucion_id: id });
+        if (error) { alert('Error: ' + error.message); return; }
+        showToast('Devolución eliminada');
+        await cargarDatosIniciales();
+        await filtrarHistDevVenta();
+    } catch (err) {
+        alert('Error inesperado: ' + (err.message || String(err)));
+    }
+}
+
+// Combobox filtro cliente en histórico
+function mostrarListaCliDevVenta() {
+    const lista = document.getElementById('filtroDevVentaCliLista');
+    if (!lista) return;
+    renderListaCliDevVenta();
+    lista.style.display = 'block';
+}
+function renderListaCliDevVenta() {
+    const q = (document.getElementById('filtroDevVentaCliInput').value || '').toLowerCase();
+    const lista = document.getElementById('filtroDevVentaCliLista');
+    lista.innerHTML = '';
+    if (q === '' || 'todos'.includes(q)) {
+        const divTodos = document.createElement('div');
+        divTodos.style.padding = '8px'; divTodos.style.cursor = 'pointer'; divTodos.style.borderBottom = '1px solid #eee'; divTodos.style.fontWeight = 'bold';
+        divTodos.innerText = 'Todos los clientes';
+        divTodos.onclick = () => {
+            document.getElementById('filtroDevVentaCli').value = 'todos';
+            document.getElementById('filtroDevVentaCliInput').value = '';
+            document.getElementById('filtroDevVentaCliLista').style.display = 'none';
+            filtrarHistDevVenta();
+        };
+        lista.appendChild(divTodos);
+    }
+    clientesCache.filter(c => (c.nombre || '').toLowerCase().includes(q)).forEach(c => {
+        const div = document.createElement('div');
+        div.style.padding = '8px'; div.style.cursor = 'pointer'; div.style.borderBottom = '1px solid #eee';
+        div.innerText = c.nombre;
+        div.onclick = () => {
+            document.getElementById('filtroDevVentaCli').value = c.id;
+            document.getElementById('filtroDevVentaCliInput').value = c.nombre;
+            document.getElementById('filtroDevVentaCliLista').style.display = 'none';
+            filtrarHistDevVenta();
+        };
+        lista.appendChild(div);
+    });
+}
+document.addEventListener('click', (e) => {
+    const lista = document.getElementById('filtroDevVentaCliLista');
+    const input = document.getElementById('filtroDevVentaCliInput');
+    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) lista.style.display = 'none';
+});       
         
     </script>
 </body>
