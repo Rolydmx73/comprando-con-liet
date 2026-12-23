@@ -1942,24 +1942,22 @@ async function abrirDetalleFactura(facturaId) {
     document.getElementById('modalFactura').classList.remove('hidden');
 }
         function cerrarModalFactura() { document.getElementById('modalFactura').classList.add('hidden'); }
-        async function anularFactura(facturaId, f) {
-            if (!confirm(`¿Anular la factura ${f.numero}? Esto devolverá el stock y los cobros quedarán como anticipados.`)) return;
-            const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
-            for (const d of (detalle || [])) {
-                if (d.producto_id) {
-                    const { data: prod } = await db.from('productos').select('stock_actual').eq('id', d.producto_id).single();
-                    await db.from('productos').update({ stock_actual: (prod?.stock_actual || 0) + d.cantidad }).eq('id', d.producto_id);
-                    await db.from('movimientos_inventario').insert([{ producto_id: d.producto_id, tipo: 'devolucion_venta', cantidad: d.cantidad, motivo: `Anulación ${f.numero}`, referencia_id: facturaId }]);
-                }
-            }
-            const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId);
-            for (const c of (cobros || [])) {
-                await db.from('cobros').update({ factura_id: null, es_anticipado: true, cliente_id: f.cliente_id || c.cliente_id || null, cliente_nombre: f.cliente_nombre || c.cliente_nombre || null, notas: (c.notas || '') + ` | De anulación ${f.numero}` }).eq('id', c.id);
-            }
-            await db.from('facturas').update({ estado: 'anulada' }).eq('id', facturaId);
-            showToast('Factura anulada. Cobros convertidos en anticipos.');
-            cerrarModalFactura(); await cargarFacturas(); await cargarDatosIniciales();
-        }
+// =============================================
+// LIET ERP - ANULACION DE FACTURAS
+// BLOQUEO TEMPORAL DE SEGURIDAD
+// =============================================
+
+async function anularFactura(facturaId, f) {
+
+    alert(
+        'La anulación de facturas está temporalmente deshabilitada.\n\n' +
+        'Estamos incorporando una operación segura para evitar ' +
+        'devoluciones duplicadas de inventario y errores en los cobros.\n\n' +
+        'No se ha modificado ningún dato.'
+    );
+
+    return;
+}
 
         // COBROS
         async function actualizarEstadoFactura(facturaId) {
