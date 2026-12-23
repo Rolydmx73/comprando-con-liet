@@ -2444,12 +2444,49 @@ async function renderListaCobros() {
             if (c.factura_id) await actualizarEstadoFactura(c.factura_id);
             showToast('Cobro actualizado'); await cargarCobrosCache(); await renderListaCobros();
         }
-        async function eliminarCobro(cobroId, facturaId) {
-            if (!confirm('¿Eliminar este cobro?')) return;
-            await db.from('cobros').delete().eq('id', cobroId);
-            if (facturaId) await actualizarEstadoFactura(facturaId);
-            showToast('Cobro eliminado'); await cargarCobrosCache(); await renderListaCobros();
+async function eliminarCobro(cobroId, facturaId) {
+
+    if (!confirm('¿Eliminar este cobro?')) return;
+
+    try {
+
+        const { data, error } = await db
+            .from('cobros')
+            .delete()
+            .eq('id', cobroId)
+            .select('id');
+
+        if (error) {
+            console.error('Error eliminando cobro:', error);
+            alert('No se pudo eliminar el cobro: ' + error.message);
+            return;
         }
+
+        if (!data || data.length !== 1) {
+            alert('No se eliminó ningún cobro. Comprueba los permisos.');
+            return;
+        }
+
+        // Recalcular estado de la factura
+        if (facturaId) {
+            await actualizarEstadoFactura(facturaId);
+        }
+
+        showToast('Cobro eliminado correctamente');
+
+        await cargarCobrosCache();
+        await renderListaCobros();
+
+    } catch (err) {
+
+        console.error('Error general:', err);
+
+        alert(
+            'Error durante la operación: ' +
+            (err.message || String(err))
+        );
+    }
+}
         async function abrirNuevoCobro() {
             document.getElementById('cobroTitulo').innerText = '➕ Nuevo Cobro / Anticipado';
             document.getElementById('cobroFacturaInfo').innerHTML = `<label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="chkAnticipado" onchange="toggleAnticipado()" style="width:auto;"> Cobro anticipado (sin factura)</label><div id="divFacturaNumero"><label>Número de factura:</label><input type="text" id="cobroFacturaNumero" placeholder="FAC-2026-001"></div><div id="divClienteAnticipado" class="hidden"><label>Cliente:</label><select id="cobroClienteAnticipado"></select></div>`;
