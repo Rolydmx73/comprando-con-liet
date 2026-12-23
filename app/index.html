@@ -287,9 +287,34 @@
         <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarCxP()">💰 CxP</button>
         <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarHistoricoPagos()">📚 Pagos</button>
         <button class="btn btn-success" style="flex:1; margin:0;" onclick="abrirNuevoPagoProv()">➕ Pago/Antic.</button>
+        <button class="btn btn-danger" style="flex:1; margin:0;" onclick="showScreen('devolucionesCompraScreen')">↩️ Devoluciones</button>
     </div>
         <div id="comprasCont"></div>
     </div>
+            
+  <!-- DEVOLUCIONES DE COMPRA -->
+<div id="devolucionesCompraScreen" class="hidden">
+    <h3>↩️ Devoluciones de Compra</h3>
+    <div class="card" style="padding:10px;">
+        <label>Recepción (IR) a devolver:</label>
+        <div style="position:relative;">
+            <input type="text" id="devCompraIRInput" placeholder="🔍 Buscar IR (número o proveedor)..." oninput="filtrarIRDevolucion()" onfocus="mostrarListaIRDevolucion()" autocomplete="off">
+            <input type="hidden" id="devCompraIRId" value="">
+            <input type="hidden" id="devCompraProveedorId" value="">
+            <input type="hidden" id="devCompraProveedorNombre" value="">
+            <div id="devCompraIRLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="cargarProductosIRDevolucion()">🔍 Cargar productos de la IR</button>
+        <div id="devCompraProductos"></div>
+        <label>Motivo (opcional):</label>
+        <input type="text" id="devCompraMotivo" placeholder="Motivo de la devolución...">
+        <div class="total-row"><span>Total devolución:</span><span id="devCompraTotal">$0.00</span></div>
+        <button class="btn btn-danger" onclick="registrarDevolucionCompra()">↩️ Registrar devolución</button>
+    </div>
+
+    <h4>Histórico de devoluciones de compra</h4>
+    <div id="histDevCompraLista"></div>
+</div>          
 
 <div id="reportesScreen" class="hidden">
     <h3>📊 Reportes</h3>
@@ -878,6 +903,7 @@ verificarSesion();
             if (screenId === 'gastosScreen') { cargarTiposGastoCache(); renderGastos(); }
             if (screenId === 'desgloseScreen') { inicializarDesglose(); }
             if (screenId === 'reportesScreen') { inicializarReporteER(); }
+            if (screenId === 'devolucionesCompraScreen') { cargarHistorialDevCompra(); }
         }
         function goBack() {
             screenHistory.pop();
@@ -5448,6 +5474,161 @@ async function eliminarDesglose(id) {
     showToast('Desglose eliminado');
     buscarHistorialDesglose();
 }
+// ===== MÓDULO DE DEVOLUCIONES DE COMPRA =====
+let devCompraItems = [];
+let guardandoDevCompra = false;
+let solicitudDevCompraPendiente = null;
+
+// Combobox de IR para devolución
+function mostrarListaIRDevolucion() {
+    const lista = document.getElementById('devCompraIRLista');
+    if (!lista) return;
+    renderListaIRDevolucion();
+    lista.style.display = 'block';
+}
+function filtrarIRDevolucion() {
+    renderListaIRDevolucion();
+}
+async function renderListaIRDevolucion() {
+    const q = (document.getElementById('devCompraIRInput').value || '').toLowerCase();
+    const lista = document.getElementById('devCompraIRLista');
+    lista.innerHTML = '';
+    const { data: compras } = await db.from('compras').select('id, numero, proveedor_id, proveedor_nombre, fecha, estado, tipo_pago').not('estado', 'in', '("anulada","devuelta_total")').order('fecha', { ascending: false }).limit(100);
+    const filtradas = (compras || []).filter(c => (c.numero || '').toLowerCase().includes(q) || (c.proveedor_nombre || '').toLowerCase().includes(q));
+    if (filtradas.length === 0) {
+        lista.innerHTML = '<div style="padding:8px;color:#999;">Sin resultados</div>';
+        return;
+    }
+    filtradas.forEach(c => {
+        const div = document.createElement('div');
+        div.style.padding = '8px';
+        div.style.cursor = 'pointer';
+        div.style.borderBottom = '1px solid #eee';
+        div.innerText = `${c.numero} — ${c.proveedor_nombre || '—'} (${c.estado})`;
+        div.onclick = () => {
+            document.getElementById('devCompraIRId').value = c.id;
+            document.getElementById('devCompraIRInput').value = `${c.numero} — ${c.proveedor_nombre || '—'}`;
+            document.getElementById('devCompraProveedorId').value = c.proveedor_id || '';
+            document.getElementById('devCompraProveedorNombre').value = c.proveedor_nombre || '';
+            document.getElementById('devCompraIRLista').style.display = 'none';
+            cargarProductosIRDevolucion();
+        };
+        lista.appendChild(div);
+    });
+}
+
+// Cargar productos de la IR seleccionada
+async function cargarProductosIRDevolucion() {
+    const compraId = document.getElementById('devCompraIRId').value;
+    const cont = document.getElementById('devCompraProductos');
+    if (!compraId) { cont.innerHTML = '<p style="color:#999;">Selecciona una IR primero.</p>'; return; }
+    cont.innerHTML = '<p>Cargando...</p>';
+    const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', compraId);
+    if (!detalle || detalle.length === 0) { cont.innerHTML = '<p style="color:#999;">Sin productos en esta IR.</p>'; return; }
+    // Para cada producto, cargar su info y la cantidad ya devuelta
+    let html = '<table class="kardex-table"><thead><tr><th>Producto</th><th>Recibido</th><th>Ya devuelto</th><th>Devolver</th></tr></thead><tbody>';
+    devCompraItems = [];
+    for (const d of detalle) {
+        const { data: prod } = await db.from('productos').select('nombre, codigo').eq('id', d.producto_id).single();
+        const { data: devs } = await db.from('devolucion_compra_detalle').select('cantidad').eq('producto_id', d.producto_id);
+        // Filtrar las devoluciones de esta IR (aproximación: por producto)
+        let yaDevuelto = 0;
+        (devs || []).forEach(dv => { yaDevuelto += dv.cantidad || 0; });
+        const disponible = (d.cantidad || 0) - yaDevuelto;
+        devCompraItems.push({ producto_id: d.producto_id, nombre: prod?.nombre || '—', codigo: prod?.codigo || 's/c', costo: d.costo_unitario || 0, cantidad: 0, disponible });
+        html += `<tr>
+            <td>${prod?.codigo || 's/c'} - ${prod?.nombre || '—'}</td>
+            <td>${d.cantidad}</td>
+            <td>${yaDevuelto}</td>
+            <td><input type="number" min="0" max="${disponible}" step="1" id="devCant_${d.producto_id}" value="0" oninput="recalcularDevCompra()" style="width:70px; padding:6px; margin:0;"></td>
+        </tr>`;
+    }
+    html += '</tbody></table>';
+    cont.innerHTML = html;
+    recalcularDevCompra();
+}
+
+function recalcularDevCompra() {
+    let total = 0;
+    devCompraItems.forEach(item => {
+        const input = document.getElementById(`devCant_${item.producto_id}`);
+        const cant = input ? (parseInt(input.value) || 0) : 0;
+        item.cantidad = cant;
+        total += cant * item.costo;
+    });
+    document.getElementById('devCompraTotal').innerText = `$${total.toFixed(2)}`;
+}
+
+async function registrarDevolucionCompra() {
+    if (guardandoDevCompra) return;
+    if (devCompraItems.length === 0) { alert('Carga los productos de una IR primero'); return; }
+    const items = devCompraItems.filter(i => i.cantidad > 0).map(i => ({
+        producto_id: i.producto_id,
+        cantidad: i.cantidad,
+        costo: i.costo
+    }));
+    if (items.length === 0) { alert('Selecciona al menos un producto con cantidad a devolver'); return; }
+
+    const compraId = document.getElementById('devCompraIRId').value;
+    const proveedorId = document.getElementById('devCompraProveedorId').value;
+    const proveedorNombre = document.getElementById('devCompraProveedorNombre').value;
+    const motivo = document.getElementById('devCompraMotivo').value;
+
+    const contenido = JSON.stringify({ compraId, proveedorId, motivo, items });
+    if (!solicitudDevCompraPendiente || solicitudDevCompraPendiente.contenido !== contenido) {
+        solicitudDevCompraPendiente = { id: crypto.randomUUID(), contenido };
+    }
+
+    guardandoDevCompra = true;
+    try {
+        const { data, error } = await db.rpc('registrar_devolucion_compra_segura', {
+            p_solicitud_id: solicitudDevCompraPendiente.id,
+            p_compra_id: compraId,
+            p_proveedor_id: proveedorId,
+            p_proveedor_nombre: proveedorNombre,
+            p_fecha: new Date().toISOString().split('T')[0],
+            p_motivo: motivo,
+            p_items: items
+        });
+        if (error) { alert('Error: ' + error.message); return; }
+        solicitudDevCompraPendiente = null;
+        showToast('Devolución registrada: ' + data.numero);
+        devCompraItems = [];
+        document.getElementById('devCompraProductos').innerHTML = '';
+        document.getElementById('devCompraTotal').innerText = '$0.00';
+        document.getElementById('devCompraMotivo').value = '';
+        await cargarDatosIniciales();
+        await cargarHistorialDevCompra();
+    } catch (err) {
+        console.error('Error general devolución:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoDevCompra = false;
+    }
+}
+
+async function cargarHistorialDevCompra() {
+    const cont = document.getElementById('histDevCompraLista'); if (!cont) return;
+    cont.innerHTML = '<p>Cargando...</p>';
+    const { data } = await db.from('devoluciones_compra').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false }).limit(50);
+    if (!data || data.length === 0) { cont.innerHTML = '<p style="text-align:center;color:#999;">No hay devoluciones.</p>'; return; }
+    cont.innerHTML = '';
+    data.forEach(d => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `<strong>${d.numero} — ${d.proveedor_nombre || '—'}</strong><small>📅 ${d.fecha} | 💵 $${parseFloat(d.total || 0).toFixed(2)}</small>${d.motivo ? `<br><small>📝 ${d.motivo}</small>` : ''}`;
+        cont.appendChild(div);
+    });
+}
+
+// Listener global para ocultar la lista de IR
+document.addEventListener('click', (e) => {
+    const lista = document.getElementById('devCompraIRLista');
+    const input = document.getElementById('devCompraIRInput');
+    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) {
+        lista.style.display = 'none';
+    }
+});        
         
     </script>
 </body>
