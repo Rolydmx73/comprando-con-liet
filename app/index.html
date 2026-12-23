@@ -5814,10 +5814,19 @@ async function renderNotasCredito() {
     if (estado !== 'todos') query = query.eq('estado', estado);
     const { data } = await query;
     const notas = data || [];
+
     const totalUSD = notas.reduce((s, n) => s + (parseFloat(n.monto) || 0), 0);
     document.getElementById('totalesNC').innerHTML = `<div><span class="num">${notas.length}</span><span class="lbl">Notas</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD</span></div>`;
 
     if (notas.length === 0) { cont.innerHTML = '<p style="text-align:center;color:#999;">No hay notas de crédito.</p>'; return; }
+
+    // Calcular saldo por proveedor (notas pendientes)
+    const saldoPorProv = {};
+    notas.filter(n => n.tipo === 'proveedor' && n.estado === 'pendiente').forEach(n => {
+        if (!saldoPorProv[n.proveedor_id]) saldoPorProv[n.proveedor_id] = 0;
+        saldoPorProv[n.proveedor_id] += parseFloat(n.monto || 0);
+    });
+
     cont.innerHTML = '';
     for (const n of notas) {
         let nombre = '—';
@@ -5834,8 +5843,46 @@ async function renderNotasCredito() {
             <strong>${n.tipo === 'proveedor' ? '🏭' : '👤'} ${nombre} — $${parseFloat(n.monto || 0).toFixed(2)}</strong>
             <small>📅 ${n.fecha} | ${n.estado || 'pendiente'}</small>
             ${n.motivo ? `<br><small>📝 ${n.motivo}</small>` : ''}
+            ${n.tipo === 'proveedor' && n.estado === 'pendiente' ? `<button class="btn btn-success" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="aplicarNotaACompra('${n.id}', '${n.proveedor_id}')">💰 Aplicar a compra</button>` : ''}
         `;
         cont.appendChild(div);
+    }
+}
+
+// Aplicar nota de crédito a una compra pendiente
+async function aplicarNotaACompra(notaId, proveedorId) {
+    // Buscar IR pendientes de ese proveedor
+    const { data: compras } = await db.from('compras').select('id, numero, total, moneda, tasa_cambio, estado').eq('proveedor_id', proveedorId).in('estado', ['pendiente', 'parcial']);
+    if (!compras || compras.length === 0) {
+        alert('No hay compras pendientes de ese proveedor para aplicar la nota.');
+        return;
+    }
+    // Mostrar un prompt con las compras disponibles (simplificado)
+    let opciones = 'Elige el número de compra:\n';
+    compras.forEach((c, i) => {
+        opciones += `${i + 1}. ${c.numero} — $${parseFloat(c.total || 0).toFixed(2)} (${c.estado})\n`;
+    });
+    const seleccion = prompt(opciones);
+    if (!seleccion) return;
+    const idx = parseInt(seleccion) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= compras.length) { alert('Opción inválida'); return; }
+    const compraId = compras[idx].id;
+
+    if (!confirm(`¿Aplicar la nota de crédito a la compra ${compras[idx].numero}?`)) return;
+
+    try {
+        const { data, error } = await db.rpc('aplicar_nota_credito_compra_segura', {
+            p_nota_id: notaId,
+            p_compra_id: compraId
+        });
+        if (error) { alert('Error: ' + error.message); return; }
+        showToast('Nota de crédito aplicada');
+        await renderNotasCredito();
+        if (!document.getElementById('comprasScreen').classList.contains('hidden')) {
+            try { await cargarCxP(); } catch (e) {}
+        }
+    } catch (err) {
+        alert('Error inesperado: ' + (err.message || String(err)));
     }
 }
         
