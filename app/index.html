@@ -2450,11 +2450,12 @@ async function eliminarCobro(cobroId, facturaId) {
 
     try {
 
-        const { data, error } = await db
-            .from('cobros')
-            .delete()
-            .eq('id', cobroId)
-            .select('id');
+        const { data, error } = await db.rpc(
+            'eliminar_cobro_seguro',
+            {
+                p_cobro_id: cobroId
+            }
+        );
 
         if (error) {
             console.error('Error eliminando cobro:', error);
@@ -2462,24 +2463,14 @@ async function eliminarCobro(cobroId, facturaId) {
             return;
         }
 
-        if (!data || data.length !== 1) {
-            alert('No se eliminó ningún cobro. Comprueba los permisos.');
-            return;
-        }
-
-        // Recalcular estado de la factura
-        if (facturaId) {
-            await actualizarEstadoFactura(facturaId);
-        }
-
-        showToast('Cobro eliminado correctamente');
+        showToast(data || 'Cobro eliminado correctamente');
 
         await cargarCobrosCache();
         await renderListaCobros();
 
     } catch (err) {
 
-        console.error('Error general:', err);
+        console.error('Error general eliminando cobro:', err);
 
         alert(
             'Error durante la operación: ' +
