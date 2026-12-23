@@ -4474,31 +4474,60 @@ function calcularTotalGasto() {
         infoEl.innerText = `Equivale a ${ (monto * tasa).toFixed(2) } CUP`;
     }
 }
+        
+// ===== GASTO SEGURO (con idempotencia) =====
+let guardandoGasto = false;
+let solicitudGastoPendiente = null;
+
 async function guardarGasto() {
-    const tipoId = document.getElementById('gastoTipoId').value;
+    if (guardandoGasto) return;
+
+    const tipoId = document.getElementById('gastoTipoId').value || null;
     const tipoNombre = document.getElementById('gastoTipoInput').value.trim();
     if (!tipoNombre) { alert('Elige o crea un tipo de gasto'); return; }
+
     const monto = parseFloat(document.getElementById('gastoMonto').value);
     if (!monto || monto <= 0) { alert('Importe inválido'); return; }
+
     const moneda = document.getElementById('gastoMoneda').value;
     const tasa = parseFloat(document.getElementById('gastoTasa').value) || getTasaCambio();
     const fecha = document.getElementById('gastoFecha').value || new Date().toISOString().split('T')[0];
     const nota = document.getElementById('gastoNota').value;
-    const { error } = await db.from('gastos').insert([{
-        tipo_gasto_id: tipoId || null,
-        tipo_gasto_nombre: tipoNombre,
-        monto, moneda, tasa_cambio: tasa, fecha, nota
-    }]);
-    if (error) { alert('Error: ' + error.message); return; }
-    showToast('Gasto guardado');
-    document.getElementById('gastoMonto').value = '';
-    document.getElementById('gastoNota').value = '';
-    document.getElementById('gastoTipoInput').value = '';
-    document.getElementById('gastoTipoId').value = '';
-    document.getElementById('gastoMontoInfo').innerText = '';
-    await renderGastos();
-}
 
+    const contenido = JSON.stringify({ tipoId, tipoNombre, monto, moneda, tasa, fecha, nota });
+    if (!solicitudGastoPendiente || solicitudGastoPendiente.contenido !== contenido) {
+        solicitudGastoPendiente = { id: crypto.randomUUID(), contenido };
+    }
+
+    guardandoGasto = true;
+    try {
+        const { data, error } = await db.rpc('registrar_gasto_seguro', {
+            p_solicitud_id: solicitudGastoPendiente.id,
+            p_tipo_gasto_id: tipoId,
+            p_tipo_gasto_nombre: tipoNombre,
+            p_monto: monto,
+            p_moneda: moneda,
+            p_tasa_cambio: tasa,
+            p_fecha: fecha,
+            p_nota: nota
+        });
+        if (error) { alert('Error: ' + error.message); return; }
+        solicitudGastoPendiente = null;
+        showToast('Gasto guardado' + (data.repetida ? ' (ya existía)' : ''));
+        document.getElementById('gastoMonto').value = '';
+        document.getElementById('gastoNota').value = '';
+        document.getElementById('gastoTipoInput').value = '';
+        document.getElementById('gastoTipoId').value = '';
+        document.getElementById('gastoMontoInfo').innerText = '';
+        await renderGastos();
+    } catch (err) {
+        console.error('Error general gasto:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoGasto = false;
+    }
+}
+        
 // Filtro tipo de gasto en histórico
 function mostrarFiltroGastoTipo() {
     const lista = document.getElementById('filtroGastoTipoLista');
