@@ -4661,12 +4661,24 @@ async function abrirEditarGasto(gastoId) {
     await renderGastos();
 }
 
+// ===== ELIMINAR GASTO SEGURO =====
+let eliminandoGasto = false;
+
 async function eliminarGasto(id) {
+    if (eliminandoGasto) return;
     if (!confirm('¿Eliminar este gasto?')) return;
-    const { error } = await db.from('gastos').delete().eq('id', id);
-    if (error) { alert('Error: ' + error.message); return; }
-    showToast('Gasto eliminado');
-    await renderGastos();
+
+    eliminandoGasto = true;
+    try {
+        const { data, error } = await db.rpc('eliminar_gasto_seguro', { p_gasto_id: id });
+        if (error) { alert('Error: ' + error.message); return; }
+        showToast('Gasto eliminado');
+        await renderGastos();
+    } catch (err) {
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        eliminandoGasto = false;
+    }
 }
 
 // Listener global para ocultar listas al hacer clic fuera
