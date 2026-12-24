@@ -117,6 +117,7 @@
                     <div class="menu-item" onclick="showScreen('notasCreditoScreen')"><span class="icon">🧾</span>Notas Crédito</div>
                     <div class="menu-item" onclick="showScreen('gastosScreen')"><span class="icon">💸</span>Gastos</div>
                     <div class="menu-item" onclick="showScreen('desgloseScreen')"><span class="icon">💵</span>Desglose Efectivo</div>
+                    <div class="menu-item" onclick="showScreen('anticiposScreen')"><span class="icon">💳</span>Anticipos</div>
                 </div>
                 <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
             </div>
@@ -424,6 +425,47 @@
     </div>
     <div class="totales-inv" id="totalesNC"></div>
     <div id="notasCreditoLista"></div>
+</div> 
+<!-- ANTICIPOS -->
+<div id="anticiposScreen" class="hidden">
+    <h3>💳 Anticipos</h3>
+    <div class="card" style="padding:10px;">
+        <div class="row-2">
+            <div>
+                <label>Tipo:</label>
+                <select id="antTipo" onchange="renderAnticipos()">
+                    <option value="todos">Todos</option>
+                    <option value="cliente">Clientes</option>
+                    <option value="proveedor">Proveedores</option>
+                </select>
+            </div>
+            <div>
+                <label>Estado:</label>
+                <select id="antEstado" onchange="renderAnticipos()">
+                    <option value="pendiente">Pendientes</option>
+                    <option value="todos">Todos</option>
+                    <option value="aplicado">Aplicados</option>
+                </select>
+            </div>
+        </div>
+        <div class="row-2">
+            <div>
+                <label>Cliente/Proveedor:</label>
+                <div style="position:relative;">
+                    <input type="text" id="antFiltroInput" placeholder="🔍 Escribe para buscar..." oninput="filtrarAntFiltro()" onfocus="mostrarAntFiltro()" autocomplete="off">
+                    <input type="hidden" id="antFiltroId" value="todos">
+                    <div id="antFiltroLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+                </div>
+            </div>
+            <div>
+                <label>Buscar:</label>
+                <input type="text" id="antTexto" oninput="renderAnticipos()" placeholder="Notas...">
+            </div>
+        </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosAnticipos()">🗑️ Limpiar filtros</button>
+    </div>
+    <div class="totales-inv" id="totalesAnticiposGlobal"></div>
+    <div id="anticiposGlobalLista"></div>
 </div>            
 
 <div id="reportesScreen" class="hidden">
@@ -1032,6 +1074,7 @@ verificarSesion();
             if (screenId === 'devolucionesCompraScreen') { cargarHistorialDevCompra(); }
             if (screenId === 'devolucionesVentaScreen') { cargarHistorialDevVenta(); }
             if (screenId === 'notasCreditoScreen') { renderNotasCredito(); }
+            if (screenId === 'anticiposScreen') { renderAnticipos(); }
         }
         function goBack() {
             screenHistory.pop();
@@ -6427,6 +6470,167 @@ function renderListaCliDevVenta() {
 document.addEventListener('click', (e) => {
     const lista = document.getElementById('filtroDevVentaCliLista');
     const input = document.getElementById('filtroDevVentaCliInput');
+    if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) lista.style.display = 'none';
+}); 
+
+ // ===== PANTALLA DE ANTICIPOS (CLIENTES Y PROVEEDORES) =====
+async function renderAnticipos() {
+    const cont = document.getElementById('anticiposGlobalLista'); if (!cont) return;
+    cont.innerHTML = '<p>Cargando...</p>';
+
+    const tipo = document.getElementById('antTipo').value;
+    const estado = document.getElementById('antEstado').value;
+    const filtroId = document.getElementById('antFiltroId').value || 'todos';
+    const texto = (document.getElementById('antTexto').value || '').toLowerCase();
+
+    let lista = [];
+
+    // Anticipos de clientes (cobros con es_anticipado = true)
+    if (tipo === 'todos' || tipo === 'cliente') {
+        let q = db.from('cobros').select('*').eq('es_anticipado', true);
+        if (estado === 'pendiente') q = q.eq('aplicado', false);
+        else if (estado === 'aplicado') q = q.eq('aplicado', true);
+        if (filtroId !== 'todos' && tipo === 'cliente') q = q.eq('cliente_id', filtroId);
+        const { data } = await q;
+        (data || []).forEach(c => {
+            lista.push({
+                origen: 'cliente', id: c.id, nombre: c.cliente_nombre || '—',
+                cliente_id: c.cliente_id, monto: c.monto, moneda: c.moneda, tasa: c.tasa_cambio,
+                fecha: c.fecha, notas: c.notas, aplicado: c.aplicado,
+                montoUSD: c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto
+            });
+        });
+    }
+
+    // Anticipos de proveedores (pagos_proveedor con es_anticipado = true)
+    if (tipo === 'todos' || tipo === 'proveedor') {
+        let q = db.from('pagos_proveedor').select('*').eq('es_anticipado', true);
+        if (estado === 'pendiente') q = q.eq('aplicado', false);
+        else if (estado === 'aplicado') q = q.eq('aplicado', true);
+        if (filtroId !== 'todos' && tipo === 'proveedor') q = q.eq('proveedor_id', filtroId);
+        const { data } = await q;
+        (data || []).forEach(p => {
+            lista.push({
+                origen: 'proveedor', id: p.id, nombre: p.proveedor_nombre || '—',
+                proveedor_id: p.proveedor_id, monto: p.monto, moneda: p.moneda, tasa: p.tasa_cambio,
+                fecha: p.fecha, notas: p.notas, aplicado: p.aplicado,
+                montoUSD: p.moneda === 'CUP' ? p.monto / (p.tasa_cambio || 970) : p.monto
+            });
+        });
+    }
+
+    // Filtrar por texto en notas
+    if (texto) lista = lista.filter(a => (a.notas || '').toLowerCase().includes(texto));
+
+    // Ordenar por fecha descendente
+    lista.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+
+    const totalUSD = lista.reduce((s, a) => s + a.montoUSD, 0);
+    document.getElementById('totalesAnticiposGlobal').innerHTML = `
+        <div><span class="num">${lista.length}</span><span class="lbl">Anticipos</span></div>
+        <div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD</span></div>
+        <div><span class="num">${lista.filter(a => a.origen === 'cliente').length}</span><span class="lbl">Clientes</span></div>
+        <div><span class="num">${lista.filter(a => a.origen === 'proveedor').length}</span><span class="lbl">Proveedores</span></div>
+    `;
+
+    if (lista.length === 0) { cont.innerHTML = '<p style="text-align:center;color:#999;">No hay anticipos que coincidan.</p>'; return; }
+
+    cont.innerHTML = '';
+    lista.forEach(a => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        const icono = a.origen === 'cliente' ? '👤' : '🏭';
+        const estadoTxt = a.aplicado ? '✅ Aplicado' : '⏳ Pendiente';
+        div.innerHTML = `
+            <strong>${icono} ${a.nombre} — $${parseFloat(a.monto || 0).toFixed(2)} ${a.moneda}</strong>
+            <small>📅 ${a.fecha} | ${estadoTxt} | Equiv: $${a.montoUSD.toFixed(2)} USD</small>
+            ${a.notas ? `<br><small>📝 ${a.notas}</small>` : ''}
+            ${!a.aplicado ? `<button class="btn btn-success" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="aplicarAnticipoDesdePantalla('${a.origen}', '${a.id}', '${a.origen === 'cliente' ? a.cliente_id : a.proveedor_id}', ${a.montoUSD})">💰 Aplicar</button>` : ''}
+        `;
+        cont.appendChild(div);
+    });
+}
+
+async function aplicarAnticipoDesdePantalla(origen, anticipoId, entidadId, montoUSD) {
+    if (origen === 'proveedor') {
+        // Buscar IR pendientes del proveedor y aplicar
+        const { data: compras } = await db.from('compras').select('id, numero, total, moneda, tasa_cambio, estado').eq('proveedor_id', entidadId).in('estado', ['pendiente', 'parcial']);
+        if (!compras || compras.length === 0) { alert('No hay compras pendientes de ese proveedor.'); return; }
+        let opciones = 'Elige el número de compra:\n';
+        compras.forEach((c, i) => { opciones += `${i + 1}. ${c.numero} — $${parseFloat(c.total || 0).toFixed(2)} (${c.estado})\n`; });
+        const sel = prompt(opciones);
+        if (!sel) return;
+        const idx = parseInt(sel) - 1;
+        if (isNaN(idx) || idx < 0 || idx >= compras.length) { alert('Opción inválida'); return; }
+        const compraId = compras[idx].id;
+        await aplicarAnticipoProveedor(compraId, entidadId, montoUSD);
+    } else {
+        // Cliente: buscar facturas pendientes y aplicar
+        const { data: facturas } = await db.from('facturas').select('id, numero, total, moneda, tasa_cambio, estado').eq('cliente_id', entidadId).in('estado', ['emitida', 'parcial']);
+        if (!facturas || facturas.length === 0) { alert('No hay facturas pendientes de ese cliente.'); return; }
+        let opciones = 'Elige el número de factura:\n';
+        facturas.forEach((f, i) => { opciones += `${i + 1}. ${f.numero} — $${parseFloat(f.total || 0).toFixed(2)} (${f.estado})\n`; });
+        const sel = prompt(opciones);
+        if (!sel) return;
+        const idx = parseInt(sel) - 1;
+        if (isNaN(idx) || idx < 0 || idx >= facturas.length) { alert('Opción inválida'); return; }
+        const facturaId = facturas[idx].id;
+        await aplicarAnticipo(facturaId, entidadId, montoUSD);
+    }
+    await renderAnticipos();
+}
+
+function limpiarFiltrosAnticipos() {
+    document.getElementById('antTipo').value = 'todos';
+    document.getElementById('antEstado').value = 'pendiente';
+    document.getElementById('antFiltroId').value = 'todos';
+    document.getElementById('antFiltroInput').value = '';
+    document.getElementById('antTexto').value = '';
+    renderAnticipos();
+}
+
+// Combobox filtro cliente/proveedor en anticipos
+function mostrarAntFiltro() {
+    const lista = document.getElementById('antFiltroLista');
+    if (!lista) return;
+    renderAntFiltroLista();
+    lista.style.display = 'block';
+}
+function filtrarAntFiltro() { renderAntFiltroLista(); }
+function renderAntFiltroLista() {
+    const tipo = document.getElementById('antTipo').value;
+    const q = (document.getElementById('antFiltroInput').value || '').toLowerCase();
+    const lista = document.getElementById('antFiltroLista');
+    lista.innerHTML = '';
+    const cache = tipo === 'proveedor' ? proveedoresCache : clientesCache;
+    if (q === '' || 'todos'.includes(q)) {
+        const divTodos = document.createElement('div');
+        divTodos.style.padding = '8px'; divTodos.style.cursor = 'pointer'; divTodos.style.borderBottom = '1px solid #eee'; divTodos.style.fontWeight = 'bold';
+        divTodos.innerText = tipo === 'proveedor' ? 'Todos los proveedores' : 'Todos los clientes';
+        divTodos.onclick = () => {
+            document.getElementById('antFiltroId').value = 'todos';
+            document.getElementById('antFiltroInput').value = '';
+            document.getElementById('antFiltroLista').style.display = 'none';
+            renderAnticipos();
+        };
+        lista.appendChild(divTodos);
+    }
+    cache.filter(c => (c.nombre || '').toLowerCase().includes(q)).forEach(c => {
+        const div = document.createElement('div');
+        div.style.padding = '8px'; div.style.cursor = 'pointer'; div.style.borderBottom = '1px solid #eee';
+        div.innerText = c.nombre;
+        div.onclick = () => {
+            document.getElementById('antFiltroId').value = c.id;
+            document.getElementById('antFiltroInput').value = c.nombre;
+            document.getElementById('antFiltroLista').style.display = 'none';
+            renderAnticipos();
+        };
+        lista.appendChild(div);
+    });
+}
+document.addEventListener('click', (e) => {
+    const lista = document.getElementById('antFiltroLista');
+    const input = document.getElementById('antFiltroInput');
     if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) lista.style.display = 'none';
 });       
         
