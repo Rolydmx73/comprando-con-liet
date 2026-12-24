@@ -5601,10 +5601,6 @@ function recalcularDesglose() {
 let guardandoDesglose = false;
 let solicitudDesglosePendiente = null;
 
-// ===== DESGLOSE DE EFECTIVO SEGURO (con idempotencia) =====
-let guardandoDesglose = false;
-let solicitudDesglosePendiente = null;
-
 async function guardarDesglose() {
     if (guardandoDesglose) return;
 
