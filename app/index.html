@@ -5709,12 +5709,24 @@ async function editarDesglose(id) {
     }
 }
 
+// ===== ELIMINAR DESGLOSE SEGURO =====
+let eliminandoDesglose = false;
+
 async function eliminarDesglose(id) {
+    if (eliminandoDesglose) return;
     if (!confirm('¿Eliminar este desglose?')) return;
-    const { error } = await db.from('desgloses_efectivo').delete().eq('id', id);
-    if (error) { alert('Error: ' + error.message); return; }
-    showToast('Desglose eliminado');
-    buscarHistorialDesglose();
+
+    eliminandoDesglose = true;
+    try {
+        const { data, error } = await db.rpc('eliminar_desglose_efectivo_seguro', { p_desglose_id: id });
+        if (error) { alert('Error: ' + error.message); return; }
+        showToast('Desglose eliminado');
+        await buscarHistorialDesglose();
+    } catch (err) {
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        eliminandoDesglose = false;
+    }
 }
 // ===== MÓDULO DE DEVOLUCIONES DE COMPRA =====
 let devCompraItems = [];
