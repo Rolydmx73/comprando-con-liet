@@ -1136,17 +1136,48 @@ async function verificarAnticiposCliente() {
             }
             form.classList.remove('hidden');
         }
-        async function guardarFormCliente() {
-            const id = document.getElementById('formClienteId').value;
-            const nombre = document.getElementById('formClienteNombre').value.trim();
-            if (!nombre) { alert('Nombre requerido'); return; }
-            const obj = { nombre, telefono: document.getElementById('formClienteTelefono').value, reparto: document.getElementById('formClienteReparto').value };
-            const res = id ? await db.from('clientes').update(obj).eq('id', id) : await db.from('clientes').insert([obj]);
-            if (res.error) { alert('Error: ' + res.error.message); return; }
-            const { data } = await db.from('clientes').select('*').order('nombre'); clientesCache = data || [];
-            document.getElementById('formCliente').classList.add('hidden');
-            renderListaClientesModal(); await cargarCombos(); showToast('Cliente guardado');
-        }
+        
+// ===== GUARDAR CLIENTE SEGURO (bandera + feedback) =====
+let guardandoCliente = false;
+
+async function guardarFormCliente() {
+    if (guardandoCliente) return;
+
+    const id = document.getElementById('formClienteId').value;
+    const nombre = document.getElementById('formClienteNombre').value.trim();
+    if (!nombre) { alert('Nombre requerido'); return; }
+
+    const obj = {
+        nombre,
+        telefono: document.getElementById('formClienteTelefono').value,
+        reparto: document.getElementById('formClienteReparto').value
+    };
+
+    guardandoCliente = true;
+    const btnGuardar = document.querySelector('#formCliente .btn-success');
+    if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = '⏳ Guardando...'; }
+
+    try {
+        const res = id
+            ? await db.from('clientes').update(obj).eq('id', id)
+            : await db.from('clientes').insert([obj]);
+
+        if (res.error) { alert('Error: ' + res.error.message); return; }
+
+        const { data } = await db.from('clientes').select('*').order('nombre');
+        clientesCache = data || [];
+        document.getElementById('formCliente').classList.add('hidden');
+        renderListaClientesModal();
+        await cargarCombos();
+        showToast('Cliente guardado');
+    } catch (err) {
+        console.error('Error cliente:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoCliente = false;
+        if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar'; }
+    }
+}
         async function borrarCliente(id) {
             if (!confirm('¿Eliminar este cliente?')) return;
             const { error } = await db.from('clientes').delete().eq('id', id);
@@ -1193,18 +1224,47 @@ async function verificarAnticiposCliente() {
             }
             form.classList.remove('hidden');
         }
-        async function guardarFormGestor() {
-            const id = document.getElementById('formGestorId').value;
-            const nombre = document.getElementById('formGestorNombre').value.trim();
-            const codigo = document.getElementById('formGestorCodigo').value.trim().toUpperCase();
-            if (!nombre || !codigo) { alert('Nombre y código requeridos'); return; }
-            const obj = { nombre, codigo, telefono: document.getElementById('formGestorTelefono').value };
-            const res = id ? await db.from('gestores').update(obj).eq('id', id) : await db.from('gestores').insert([obj]);
-            if (res.error) { alert('Error: ' + res.error.message); return; }
-            const { data } = await db.from('gestores').select('*').order('nombre'); gestoresCache = data || [];
-            document.getElementById('formGestor').classList.add('hidden');
-            renderListaGestoresModal(); await cargarCombos(); showToast('Gestor guardado');
-        }
+// ===== GUARDAR GESTOR SEGURO (bandera + feedback) =====
+let guardandoGestor = false;
+
+async function guardarFormGestor() {
+    if (guardandoGestor) return;
+
+    const id = document.getElementById('formGestorId').value;
+    const nombre = document.getElementById('formGestorNombre').value.trim();
+    const codigo = document.getElementById('formGestorCodigo').value.trim().toUpperCase();
+    if (!nombre || !codigo) { alert('Nombre y código requeridos'); return; }
+
+    const obj = {
+        nombre, codigo,
+        telefono: document.getElementById('formGestorTelefono').value
+    };
+
+    guardandoGestor = true;
+    const btnGuardar = document.querySelector('#formGestor .btn-success');
+    if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = '⏳ Guardando...'; }
+
+    try {
+        const res = id
+            ? await db.from('gestores').update(obj).eq('id', id)
+            : await db.from('gestores').insert([obj]);
+
+        if (res.error) { alert('Error: ' + res.error.message); return; }
+
+        const { data } = await db.from('gestores').select('*').order('nombre');
+        gestoresCache = data || [];
+        document.getElementById('formGestor').classList.add('hidden');
+        renderListaGestoresModal();
+        await cargarCombos();
+        showToast('Gestor guardado');
+    } catch (err) {
+        console.error('Error gestor:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoGestor = false;
+        if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar'; }
+    }
+}
         async function borrarGestor(id) {
             if (!confirm('¿Eliminar este gestor?')) return;
             const { error } = await db.from('gestores').delete().eq('id', id);
@@ -2824,19 +2884,47 @@ function abrirFormProveedor(id) {
     }
     form.classList.remove('hidden');
 }
+// ===== GUARDAR PROVEEDOR SEGURO (bandera + feedback) =====
+let guardandoProveedor = false;
+
 async function guardarFormProveedor() {
+    if (guardandoProveedor) return;
+
     const id = document.getElementById('formProveedorId').value;
     const nombre = document.getElementById('formProveedorNombre').value.trim();
     if (!nombre) { alert('Nombre requerido'); return; }
-    const obj = { nombre, telefono: document.getElementById('formProveedorTelefono').value, tipo: document.getElementById('formProveedorTipo').value, notas: document.getElementById('formProveedorNotas').value };
-    const res = id ? await db.from('proveedores').update(obj).eq('id', id) : await db.from('proveedores').insert([obj]);
-    if (res.error) { alert('Error: ' + res.error.message); return; }
-    await cargarProveedoresCache();
-    document.getElementById('formProveedor').classList.add('hidden');
-    renderListaProveedoresModal();
-    if (!document.getElementById('modalProductoMayor').classList.contains('hidden')) poblarProveedoresSelect('mpProveedor');
-    if (!document.getElementById('modalRecepcion').classList.contains('hidden')) poblarProveedoresSelect('recProveedor');
-    showToast('Proveedor guardado');
+
+    const obj = {
+        nombre,
+        telefono: document.getElementById('formProveedorTelefono').value,
+        tipo: document.getElementById('formProveedorTipo').value,
+        notas: document.getElementById('formProveedorNotas').value
+    };
+
+    guardandoProveedor = true;
+    const btnGuardar = document.querySelector('#formProveedor .btn-success');
+    if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = '⏳ Guardando...'; }
+
+    try {
+        const res = id
+            ? await db.from('proveedores').update(obj).eq('id', id)
+            : await db.from('proveedores').insert([obj]);
+
+        if (res.error) { alert('Error: ' + res.error.message); return; }
+
+        await cargarProveedoresCache();
+        document.getElementById('formProveedor').classList.add('hidden');
+        renderListaProveedoresModal();
+        if (!document.getElementById('modalProductoMayor').classList.contains('hidden')) poblarProveedoresSelect('mpProveedor');
+        if (!document.getElementById('modalRecepcion').classList.contains('hidden')) poblarProveedoresSelect('recProveedor');
+        showToast('Proveedor guardado');
+    } catch (err) {
+        console.error('Error proveedor:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoProveedor = false;
+        if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar'; }
+    }
 }
 async function borrarProveedor(id) {
     if (!confirm('¿Eliminar este proveedor?')) return;
@@ -4533,16 +4621,38 @@ function abrirFormTipoGasto(id) {
     }
     form.classList.remove('hidden');
 }
+// ===== GUARDAR TIPO GASTO SEGURO (bandera + feedback) =====
+let guardandoTipoGasto = false;
+
 async function guardarFormTipoGasto() {
+    if (guardandoTipoGasto) return;
+
     const id = document.getElementById('formTipoGastoId').value;
     const nombre = document.getElementById('formTipoGastoNombre').value.trim();
     if (!nombre) { alert('Nombre requerido'); return; }
-    const res = id ? await db.from('tipos_gasto').update({ nombre }).eq('id', id) : await db.from('tipos_gasto').insert([{ nombre }]);
-    if (res.error) { alert('Error: ' + res.error.message); return; }
-    await cargarTiposGastoCache();
-    document.getElementById('formTipoGasto').classList.add('hidden');
-    renderListaTiposGastoModal();
-    showToast('Tipo guardado');
+
+    guardandoTipoGasto = true;
+    const btnGuardar = document.querySelector('#formTipoGasto .btn-success');
+    if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = '⏳ Guardando...'; }
+
+    try {
+        const res = id
+            ? await db.from('tipos_gasto').update({ nombre }).eq('id', id)
+            : await db.from('tipos_gasto').insert([{ nombre }]);
+
+        if (res.error) { alert('Error: ' + res.error.message); return; }
+
+        await cargarTiposGastoCache();
+        document.getElementById('formTipoGasto').classList.add('hidden');
+        renderListaTiposGastoModal();
+        showToast('Tipo guardado');
+    } catch (err) {
+        console.error('Error tipo gasto:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoTipoGasto = false;
+        if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar'; }
+    }
 }
 async function borrarTipoGasto(id) {
     if (!confirm('¿Eliminar este tipo de gasto?')) return;
