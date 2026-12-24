@@ -5601,6 +5601,10 @@ function recalcularDesglose() {
 let guardandoDesglose = false;
 let solicitudDesglosePendiente = null;
 
+// ===== DESGLOSE DE EFECTIVO SEGURO (con idempotencia) =====
+let guardandoDesglose = false;
+let solicitudDesglosePendiente = null;
+
 async function guardarDesglose() {
     if (guardandoDesglose) return;
 
@@ -5615,26 +5619,37 @@ async function guardarDesglose() {
     const notas = document.getElementById('desgNotas').value;
     const { totalUSD, totalCUP, tasa } = window._desgTotales || { totalUSD: 0, totalCUP: 0, tasa: 970 };
 
-    const contenido = JSON.stringify({ fecha, moneda, tasa, cantidades, totalUSD, totalCUP, notas });
-    if (!solicitudDesglosePendiente || solicitudDesglosePendiente.contenido !== contenido) {
-        solicitudDesglosePendiente = { id: crypto.randomUUID(), contenido };
-    }
-
     guardandoDesglose = true;
     try {
-        const { data, error } = await db.rpc('registrar_desglose_efectivo_seguro', {
-            p_solicitud_id: solicitudDesglosePendiente.id,
-            p_fecha: fecha,
-            p_moneda: moneda,
-            p_tasa_usd_cup: tasa,
-            p_cantidades: cantidades,
-            p_total_usd: totalUSD,
-            p_total_cup: totalCUP,
-            p_notas: notas
-        });
-        if (error) { alert('Error: ' + error.message); return; }
-        solicitudDesglosePendiente = null;
-        showToast('Desglose guardado' + (data.repetida ? ' (ya existía)' : ''));
+        if (desgloseActualId) {
+            // EDITAR: actualizar el desglose existente
+            const { error } = await db.from('desgloses_efectivo').update({
+                fecha, moneda, tasa_usd_cup: tasa, cantidades,
+                total_usd: totalUSD, total_cup: totalCUP, notas
+            }).eq('id', desgloseActualId);
+            if (error) { alert('Error al actualizar: ' + error.message); return; }
+            showToast('Desglose actualizado');
+            desgloseActualId = null;
+        } else {
+            // INSERTAR: nuevo desglose con RPC
+            const contenido = JSON.stringify({ fecha, moneda, tasa, cantidades, totalUSD, totalCUP, notas });
+            if (!solicitudDesglosePendiente || solicitudDesglosePendiente.contenido !== contenido) {
+                solicitudDesglosePendiente = { id: crypto.randomUUID(), contenido };
+            }
+            const { data, error } = await db.rpc('registrar_desglose_efectivo_seguro', {
+                p_solicitud_id: solicitudDesglosePendiente.id,
+                p_fecha: fecha,
+                p_moneda: moneda,
+                p_tasa_usd_cup: tasa,
+                p_cantidades: cantidades,
+                p_total_usd: totalUSD,
+                p_total_cup: totalCUP,
+                p_notas: notas
+            });
+            if (error) { alert('Error: ' + error.message); return; }
+            solicitudDesglosePendiente = null;
+            showToast('Desglose guardado' + (data.repetida ? ' (ya existía)' : ''));
+        }
         document.getElementById('desgNotas').value = '';
         renderDesgloseForm();
         await buscarHistorialDesglose();
