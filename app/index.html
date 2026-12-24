@@ -79,9 +79,322 @@
           .producto-row .prod-nombre, .carrito-item .car-nombre { flex: 1 1 auto; }
           .producto-row .prod-controles, .carrito-item .qty { flex: 0 0 auto; }
         }
+
+        /* ===== ESTILOS PANTALLA PRINCIPAL (LIET ERP) ===== */
+:root {
+    --crema: #FDF6F0;
+    --coral: #E8A598;
+    --coral-oscuro: #D98C7A;
+    --terracota: #C97B63;
+    --verde-salvia: #A8C3A0;
+    --verde-oscuro: #7A9A72;
+    --lila: #C9B6D9;
+    --lila-oscuro: #A88FB8;
+    --arena: #F2E4D4;
+    --texto: #4A3F35;
+    --texto-suave: #8A7B6E;
+    --blanco: #FFFFFF;
+}
+
+body {
+    font-family: 'Poppins', sans-serif;
+    background: #F7EDE4;
+    color: var(--texto);
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+    perspective: 1200px;
+}
+
+.fondo-perspectiva {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background:
+        radial-gradient(ellipse at 85% 10%, rgba(232,165,152,0.25), transparent 55%),
+        radial-gradient(ellipse at 15% 90%, rgba(201,182,217,0.22), transparent 55%),
+        linear-gradient(160deg, #FDF6F0 0%, #F4E4D6 55%, #EFD9C8 100%);
+    overflow: hidden;
+}
+.fondo-perspectiva::before {
+    content: '';
+    position: absolute;
+    inset: -20%;
+    background:
+        conic-gradient(from 220deg at 80% 0%, transparent 0deg, rgba(255,255,255,0.3) 60deg, transparent 120deg),
+        conic-gradient(from 40deg at 10% 100%, transparent 0deg, rgba(201,123,99,0.1) 70deg, transparent 140deg);
+    transform: rotateX(8deg) rotateY(-4deg) scale(1.1);
+    animation: derivaFondo 18s ease-in-out infinite alternate;
+}
+@keyframes derivaFondo {
+    0% { transform: rotateX(8deg) rotateY(-4deg) scale(1.1) translateY(0); }
+    100% { transform: rotateX(6deg) rotateY(-2deg) scale(1.12) translateY(-8px); }
+}
+
+.app-principal {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 2;
+    transform-style: preserve-3d;
+}
+
+.header-principal {
+    text-align: center;
+    margin-bottom: 18px;
+    padding-top: 8px;
+    position: relative;
+}
+.logo-ccl {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.8em;
+    font-weight: 700;
+    letter-spacing: 8px;
+    line-height: 1;
+    display: inline-block;
+    position: relative;
+    color: #C97B63;
+    text-shadow:
+        0 1px 0 #E8A598,
+        0 2px 0 #D98C7A,
+        0 3px 0 #C97B63,
+        0 4px 6px rgba(201,123,99,0.3),
+        0 6px 12px rgba(201,123,99,0.2),
+        -1px -1px 1px rgba(255,255,255,0.7);
+    transform: perspective(500px) rotateX(6deg);
+    transition: transform 0.4s ease;
+}
+.logo-ccl:hover { transform: perspective(500px) rotateX(3deg) translateY(-2px); }
+.logo-ccl::before, .logo-ccl::after {
+    content: '✦';
+    font-size: 0.35em;
+    color: #E8A598;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+}
+.logo-ccl::before { left: -30px; }
+.logo-ccl::after { right: -30px; }
+.logo-sub {
+    font-family: 'Playfair Display', serif;
+    font-size: 1em;
+    color: var(--texto-suave);
+    letter-spacing: 1.5px;
+    margin-top: 4px;
+}
+
+.saludo-card {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.65);
+    border-radius: 20px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    position: relative;
+    overflow: hidden;
+    transform: translateZ(10px);
+    box-shadow: 0 4px 14px rgba(201,123,99,0.08);
+}
+.saludo-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 4px; height: 100%;
+    background: linear-gradient(180deg, var(--coral), var(--terracota));
+}
+.saludo-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+}
+.saludo-nombre {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.3em;
+    font-weight: 700;
+    color: var(--texto);
+}
+.saludo-nombre span { color: var(--terracota); }
+.estado-online {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(168, 195, 160, 0.25);
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.75em;
+    font-weight: 500;
+    color: var(--verde-oscuro);
+}
+.estado-online .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--verde-oscuro);
+    animation: pulse 2s infinite;
+}
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.2); }
+}
+.saludo-sub {
+    font-size: 0.8em;
+    color: var(--texto-suave);
+    margin-bottom: 10px;
+}
+.resumen-hoy {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+.resumen-item {
+    flex: 1;
+    background: rgba(255,255,255,0.7);
+    border-radius: 12px;
+    padding: 8px 10px;
+    text-align: center;
+    border: 1px solid rgba(255,255,255,0.5);
+    box-shadow: 0 2px 6px rgba(201,123,99,0.06);
+}
+.resumen-item .valor {
+    font-weight: 600;
+    font-size: 0.95em;
+    color: var(--terracota);
+}
+.resumen-item .label {
+    font-size: 0.7em;
+    color: var(--texto-suave);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.grid-principal {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+    position: relative;
+    z-index: 1;
+}
+.area-btn {
+    background: var(--blanco);
+    border-radius: 20px;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    cursor: pointer;
+    border: none;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.25s ease;
+    min-height: 92px;
+    transform-style: preserve-3d;
+    box-shadow: 0 4px 14px rgba(201,123,99,0.10);
+}
+.area-btn:hover {
+    transform: translateY(-3px) translateZ(6px);
+    box-shadow: 0 8px 22px rgba(201,123,99,0.20);
+}
+.area-btn:active { transform: scale(0.97); }
+
+.area-btn::before {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    opacity: 0.3;
+    filter: blur(0.5px);
+    transition: all 0.4s ease;
+    background: linear-gradient(135deg, var(--forma-color, #E8A598), transparent);
+}
+.area-btn:nth-child(1)::before { bottom: -18px; right: -22px; width: 80px; height: 70px; border-radius: 60% 40% 55% 45% / 45% 60% 40% 55%; transform: rotate(-12deg) skewX(-4deg); }
+.area-btn:nth-child(2)::before { top: -22px; left: -20px; width: 75px; height: 65px; border-radius: 45% 55% 40% 60% / 55% 45% 60% 40%; transform: rotate(15deg) skewY(4deg); }
+.area-btn:nth-child(3)::before { bottom: -20px; left: -18px; width: 70px; height: 78px; border-radius: 55% 45% 60% 40% / 40% 55% 45% 60%; transform: rotate(-20deg) skewX(5deg); }
+.area-btn:nth-child(4)::before { top: -18px; right: -22px; width: 82px; height: 62px; border-radius: 40% 60% 50% 50% / 50% 40% 60% 50%; transform: rotate(12deg) skewY(-5deg); }
+.area-btn:nth-child(5)::before { bottom: -22px; right: -18px; width: 68px; height: 76px; border-radius: 58% 42% 45% 55% / 52% 48% 55% 45%; transform: rotate(-8deg) skewX(-6deg); }
+.area-btn:nth-child(6)::before { top: -20px; left: -22px; width: 84px; height: 66px; border-radius: 42% 58% 60% 40% / 45% 55% 45% 55%; transform: rotate(18deg) skewY(5deg); }
+.area-btn:nth-child(7)::before { bottom: -18px; left: -20px; width: 76px; height: 70px; border-radius: 50% 50% 38% 62% / 58% 42% 55% 45%; transform: rotate(-15deg) skewX(4deg); }
+.area-btn:nth-child(8)::before { top: -22px; right: -20px; width: 72px; height: 78px; border-radius: 38% 62% 52% 48% / 48% 52% 45% 55%; transform: rotate(10deg) skewY(-4deg); }
+.area-btn:nth-child(9)::before { bottom: -20px; right: -22px; width: 86px; height: 64px; border-radius: 62% 38% 48% 52% / 50% 45% 55% 50%; transform: rotate(-14deg) skewX(-5deg); }
+.area-btn:nth-child(10)::before { top: -18px; left: -20px; width: 74px; height: 72px; border-radius: 48% 52% 56% 44% / 55% 45% 50% 50%; transform: rotate(16deg) skewY(4deg); }
+
+.area-btn:hover::before { transform: scale(1.15) rotate(0deg); opacity: 0.45; }
+
+.area-icon {
+    width: 38px; height: 38px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
+    position: relative;
+    z-index: 1;
+}
+.area-icon i { width: 20px; height: 20px; }
+.area-label {
+    font-weight: 600;
+    font-size: 0.92em;
+    color: var(--texto);
+    line-height: 1.2;
+    position: relative;
+    z-index: 1;
+}
+
+.area-ventas { background: linear-gradient(135deg, #FBE4DC, #F7D0C2); --forma-color: #E8A598; }
+.area-ventas .area-icon { background: linear-gradient(135deg, var(--coral), var(--terracota)); }
+.area-compras { background: linear-gradient(135deg, #F2E4D4, #E8D3BE); --forma-color: #D4A574; }
+.area-compras .area-icon { background: linear-gradient(135deg, #D4A574, #B8895A); }
+.area-cobros { background: linear-gradient(135deg, #E8D4DC, #DDC0CB); --forma-color: #C97B9C; }
+.area-cobros .area-icon { background: linear-gradient(135deg, #C97B9C, #A85F7E); }
+.area-pagos { background: linear-gradient(135deg, #D9D4E8, #C4BCD9); --forma-color: #8B7AB8; }
+.area-pagos .area-icon { background: linear-gradient(135deg, #8B7AB8, #6E5F9C); }
+.area-inventario { background: linear-gradient(135deg, #D4E4D9, #B8D1C1); --forma-color: #A8C3A0; }
+.area-inventario .area-icon { background: linear-gradient(135deg, var(--verde-salvia), var(--verde-oscuro)); }
+.area-cxc { background: linear-gradient(135deg, #E4D9E8, #D1C0D9); --forma-color: #C9B6D9; }
+.area-cxc .area-icon { background: linear-gradient(135deg, var(--lila), var(--lila-oscuro)); }
+.area-consignacion { background: linear-gradient(135deg, #FBE8DC, #F2D4BE); --forma-color: #E8A87C; }
+.area-consignacion .area-icon { background: linear-gradient(135deg, #E8A87C, #C97B5A); }
+.area-reportes { background: linear-gradient(135deg, #DCE4E8, #C4D1D9); --forma-color: #7A9AB8; }
+.area-reportes .area-icon { background: linear-gradient(135deg, #7A9AB8, #5F7E9C); }
+.area-gastos { background: linear-gradient(135deg, #FCE0E0, #F2C4C4); --forma-color: #D97A7A; }
+.area-gastos .area-icon { background: linear-gradient(135deg, #D97A7A, #B85F5F); }
+.area-desglose { background: linear-gradient(135deg, #E8E0D4, #D9CCB8); --forma-color: #A8906E; }
+.area-desglose .area-icon { background: linear-gradient(135deg, #A8906E, #8A7558); }
+
+.btn-logout-principal {
+    width: 100%;
+    background: rgba(255,255,255,0.72);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.65);
+    border-radius: 16px;
+    padding: 14px;
+    font-family: 'Poppins', sans-serif;
+    font-weight: 500;
+    font-size: 0.9em;
+    color: var(--texto-suave);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.2s;
+    transform: translateZ(8px);
+    box-shadow: 0 4px 14px rgba(201,123,99,0.10);
+}
+.btn-logout-principal:hover { background: rgba(255,255,255,0.9); color: var(--terracota); }
+.btn-logout-principal i { width: 16px; height: 16px; }
+        
     </style>
+    
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
 
@@ -102,26 +415,195 @@
         </div>
         <div class="container">
 
-            <div id="menuScreen">
-                <div class="menu-grid">
-                    <div class="menu-item" onclick="showScreen('leadsScreen')"><span class="icon">📋</span>Leads</div>
-                    <div class="menu-item" onclick="showScreen('facturarScreen')"><span class="icon">🧾</span>Facturar</div>
-                    <div class="menu-item" onclick="showScreen('facturasScreen')"><span class="icon">📄</span>Facturas</div>
-                    <div class="menu-item" onclick="showScreen('inventarioScreen')"><span class="icon">📦</span>Inventario</div>
-                    <div class="menu-item" onclick="showScreen('cobrosScreen')"><span class="icon">💰</span>Cobros</div>
-                    <div class="menu-item" onclick="showScreen('comprasScreen')"><span class="icon">🚚</span>Compras</div>
-                    <div class="menu-item" onclick="showScreen('reportesScreen')"><span class="icon">📊</span>Reportes</div>
-                    <div class="menu-item" onclick="showScreen('mayorScreen')"><span class="icon">🗂️</span>Mayor Productos</div>
-                    <div class="menu-item" onclick="showScreen('consignacionScreen')"><span class="icon">🔄</span>Consignación</div>
-                    <div class="menu-item" onclick="showScreen('estadoConsigScreen')"><span class="icon">📊</span>Estado Consig.</div>
-                    <div class="menu-item" onclick="showScreen('notasCreditoScreen')"><span class="icon">🧾</span>Notas Crédito</div>
-                    <div class="menu-item" onclick="showScreen('gastosScreen')"><span class="icon">💸</span>Gastos</div>
-                    <div class="menu-item" onclick="showScreen('desgloseScreen')"><span class="icon">💵</span>Desglose Efectivo</div>
-                    <div class="menu-item" onclick="showScreen('anticiposScreen')"><span class="icon">💳</span>Anticipos</div>
-                </div>
-                <button class="btn btn-secondary" style="margin-top:20px;" onclick="logout()">Cerrar Sesión</button>
-            </div>
+<!-- PANTALLA PRINCIPAL (MENÚ POR ÁREAS) -->
+<div id="menuScreen" class="hidden">
+    <div class="app-principal">
+        <div class="header-principal">
+            <div class="logo-ccl">CCL</div>
+            <div class="logo-sub">Comprando con Liet ERP</div>
+        </div>
 
+        <div class="saludo-card">
+            <div class="saludo-top">
+                <div class="saludo-nombre" id="saludoNombre">¡Hola, <span>Liet</span>! ✨</div>
+                <div class="estado-online" id="estadoConexion">
+                    <span class="dot"></span>
+                    En línea
+                </div>
+            </div>
+            <div class="saludo-sub" id="saludoSub">Tu negocio en armonía • Resumen de hoy</div>
+            <div class="resumen-hoy" id="resumenHoy">
+                <div class="resumen-item">
+                    <div class="valor" id="resumenVentas">$0.00</div>
+                    <div class="label">Ventas hoy</div>
+                </div>
+                <div class="resumen-item">
+                    <div class="valor" id="resumenGastos">$0.00</div>
+                    <div class="label">Gastos hoy</div>
+                </div>
+                <div class="resumen-item">
+                    <div class="valor" id="resumenFacturas">0</div>
+                    <div class="label">Facturas</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-principal">
+            <button class="area-btn area-ventas" onclick="showScreen('areaVentasScreen')">
+                <div class="area-icon"><i data-lucide="shopping-cart"></i></div>
+                <div class="area-label">Ventas</div>
+            </button>
+            <button class="area-btn area-compras" onclick="showScreen('areaComprasScreen')">
+                <div class="area-icon"><i data-lucide="package"></i></div>
+                <div class="area-label">Compras</div>
+            </button>
+            <button class="area-btn area-cobros" onclick="showScreen('areaCobrosScreen')">
+                <div class="area-icon"><i data-lucide="hand-coins"></i></div>
+                <div class="area-label">Cobros</div>
+            </button>
+            <button class="area-btn area-pagos" onclick="showScreen('areaPagosScreen')">
+                <div class="area-icon"><i data-lucide="credit-card"></i></div>
+                <div class="area-label">Pagos</div>
+            </button>
+            <button class="area-btn area-inventario" onclick="showScreen('areaInventarioScreen')">
+                <div class="area-icon"><i data-lucide="warehouse"></i></div>
+                <div class="area-label">Inventario</div>
+            </button>
+            <button class="area-btn area-cxc" onclick="showScreen('areaCxcScreen')">
+                <div class="area-icon"><i data-lucide="scale"></i></div>
+                <div class="area-label">CXC / CXP</div>
+            </button>
+            <button class="area-btn area-consignacion" onclick="showScreen('areaConsignacionScreen')">
+                <div class="area-icon"><i data-lucide="shirt"></i></div>
+                <div class="area-label">Consignación</div>
+            </button>
+            <button class="area-btn area-reportes" onclick="showScreen('areaReportesScreen')">
+                <div class="area-icon"><i data-lucide="bar-chart-3"></i></div>
+                <div class="area-label">Reportes</div>
+            </button>
+            <button class="area-btn area-gastos" onclick="showScreen('areaGastosScreen')">
+                <div class="area-icon"><i data-lucide="wallet"></i></div>
+                <div class="area-label">Gastos</div>
+            </button>
+            <button class="area-btn area-desglose" onclick="showScreen('areaDesgloseScreen')">
+                <div class="area-icon"><i data-lucide="banknote"></i></div>
+                <div class="area-label">Desgl. de Efectivo</div>
+            </button>
+        </div>
+
+        <button class="btn-logout-principal" onclick="if(confirm('¿Cerrar sesión?')) logout()">
+            <i data-lucide="log-out"></i>
+            Cerrar Sesión
+        </button>
+    </div>
+</div>
+
+<!-- ÁREA: VENTAS -->
+<div id="areaVentasScreen" class="hidden">
+    <h3>🛒 Ventas</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="showScreen('facturarScreen')">🧾 Facturar</button>
+        <button class="btn btn-secondary" onclick="showScreen('facturasScreen')">📄 Facturas (histórico)</button>
+        <button class="btn btn-secondary" onclick="showScreen('devolucionesVentaScreen')">↩️ Devoluciones de venta</button>
+        <button class="btn btn-secondary" onclick="abrirModalClientes()">👥 Clientes</button>
+        <button class="btn btn-secondary" onclick="abrirModalGestores()">🎯 Gestores</button>
+        <button class="btn btn-secondary" onclick="showScreen('leadsScreen')">📋 Leads</button>
+    </div>
+</div>
+
+<!-- ÁREA: COMPRAS -->
+<div id="areaComprasScreen" class="hidden">
+    <h3>🚚 Compras</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="abrirNuevaRecepcion()">➕ Recepción (IR)</button>
+        <button class="btn btn-secondary" onclick="showScreen('comprasScreen')">📄 Histórico IR</button>
+        <button class="btn btn-secondary" onclick="showScreen('devolucionesCompraScreen')">↩️ Devoluciones de compra</button>
+        <button class="btn btn-secondary" onclick="abrirModalProveedores()">🏭 Proveedores</button>
+    </div>
+</div>
+
+<!-- ÁREA: COBROS -->
+<div id="areaCobrosScreen" class="hidden">
+    <h3>💰 Cobros</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="cargarCobrosPendientes()">📋 Pendientes (CxC)</button>
+        <button class="btn btn-secondary" onclick="cargarHistoricoCobros()">📚 Histórico de cobros</button>
+        <button class="btn btn-secondary" onclick="showScreen('anticiposScreen')">💳 Anticipos de cobros</button>
+        <button class="btn btn-secondary" onclick="showScreen('notasCreditoScreen')">🧾 Notas de crédito (clientes)</button>
+    </div>
+</div>
+
+<!-- ÁREA: PAGOS -->
+<div id="areaPagosScreen" class="hidden">
+    <h3>💳 Pagos</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="cargarCxP()">💰 CxP</button>
+        <button class="btn btn-secondary" onclick="cargarHistoricoPagos()">📚 Histórico de pagos</button>
+        <button class="btn btn-secondary" onclick="abrirNuevoPagoProv()">➕ Pago/Antic.</button>
+        <button class="btn btn-secondary" onclick="showScreen('anticiposScreen')">💳 Anticipos de pagos</button>
+        <button class="btn btn-secondary" onclick="showScreen('notasCreditoScreen')">🧾 Notas de crédito (proveedores)</button>
+    </div>
+</div>
+
+<!-- ÁREA: INVENTARIO -->
+<div id="areaInventarioScreen" class="hidden">
+    <h3>📦 Inventario</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="showScreen('inventarioScreen')">📦 Inventario</button>
+        <button class="btn btn-secondary" onclick="showScreen('mayorScreen')">🗂️ Mayor Productos</button>
+    </div>
+</div>
+
+<!-- ÁREA: CXC / CXP -->
+<div id="areaCxcScreen" class="hidden">
+    <h3>⚖️ CXC / CXP</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="mostrarReporteCx()">📊 Reporte de CxC/CxP con edades</button>
+    </div>
+</div>
+
+<!-- ÁREA: CONSIGNACIÓN -->
+<div id="areaConsignacionScreen" class="hidden">
+    <h3>🔄 Consignación</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="showScreen('consignacionScreen')">🔄 Control de Consignación</button>
+        <button class="btn btn-secondary" onclick="showScreen('estadoConsigScreen')">📊 Estado de Consignación</button>
+    </div>
+</div>
+
+<!-- ÁREA: REPORTES -->
+<div id="areaReportesScreen" class="hidden">
+    <h3>📊 Reportes</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="showScreen('reportesScreen')">📈 Estado de Resultados / Flujo de Caja</button>
+    </div>
+</div>
+
+<!-- ÁREA: GASTOS -->
+<div id="areaGastosScreen" class="hidden">
+    <h3>💸 Gastos</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="showScreen('gastosScreen')">💸 Gestión de gastos</button>
+    </div>
+</div>
+
+<!-- ÁREA: DESGLOSE DE EFECTIVO -->
+<div id="areaDesgloseScreen" class="hidden">
+    <h3>💵 Desglose de Efectivo</h3>
+    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
+    <div class="card" style="padding:10px;">
+        <button class="btn btn-primary" onclick="showScreen('desgloseScreen')">💵 Cuadre diario de efectivo</button>
+    </div>
+</div>            
             <div id="leadsScreen" class="hidden">
                 <h3>Leads</h3>
                 <div id="leadsList"></div>
@@ -1019,6 +1501,61 @@ async function login() {
     }
 }
 
+// ===== SALUDO DINÁMICO =====
+function actualizarSaludo() {
+    const hora = new Date().getHours();
+    let saludo = '¡Hola';
+    if (hora < 12) saludo = '¡Buenos días';
+    else if (hora < 19) saludo = '¡Buenas tardes';
+    else saludo = '¡Buenas noches';
+    const el = document.getElementById('saludoNombre');
+    if (el) el.innerHTML = `${saludo}, <span>Liet</span>! ✨`;
+}
+
+// ===== ESTADO EN LÍNEA DINÁMICO =====
+function actualizarEstadoConexion() {
+    const el = document.getElementById('estadoConexion');
+    if (!el) return;
+    const online = navigator.onLine;
+    if (online) {
+        el.innerHTML = '<span class="dot"></span> En línea';
+        el.style.background = 'rgba(168, 195, 160, 0.25)';
+        el.style.color = '#7A9A72';
+    } else {
+        el.innerHTML = '<span class="dot" style="background:#C97B63;animation:none;"></span> Sin conexión';
+        el.style.background = 'rgba(201,123,99,0.15)';
+        el.style.color = '#C97B63';
+    }
+}
+window.addEventListener('online', actualizarEstadoConexion);
+window.addEventListener('offline', actualizarEstadoConexion);
+
+// ===== RESUMEN DE HOY =====
+async function actualizarResumenHoy() {
+    try {
+        const hoy = new Date().toISOString().split('T')[0];
+        const { data: facturas } = await db.from('facturas').select('total, moneda, tasa_cambio').eq('fecha', hoy).neq('estado', 'anulada');
+        let ventasUSD = 0;
+        (facturas || []).forEach(f => { ventasUSD += f.moneda === 'CUP' ? f.total / (f.tasa_cambio || 970) : f.total; });
+        const { data: gastos } = await db.from('gastos').select('monto, moneda, tasa_cambio').eq('fecha', hoy);
+        let gastosUSD = 0;
+        (gastos || []).forEach(g => { gastosUSD += g.moneda === 'CUP' ? g.monto / (g.tasa_cambio || 970) : g.monto; });
+        document.getElementById('resumenVentas').innerText = `$${ventasUSD.toFixed(2)}`;
+        document.getElementById('resumenGastos').innerText = `$${gastosUSD.toFixed(2)}`;
+        document.getElementById('resumenFacturas').innerText = (facturas || []).length;
+    } catch (e) {
+        console.error('Error resumen hoy:', e);
+    }
+}
+
+// Llamar al saludo, estado y resumen al mostrar el menú
+function activarPantallaPrincipal() {
+    actualizarSaludo();
+    actualizarEstadoConexion();
+    actualizarResumenHoy();
+    if (window.lucide) lucide.createIcons();
+}        
+
 async function logout() {
 
     const { error } = await db.auth.signOut();
@@ -1075,6 +1612,7 @@ verificarSesion();
             if (screenId === 'devolucionesVentaScreen') { cargarHistorialDevVenta(); }
             if (screenId === 'notasCreditoScreen') { renderNotasCredito(); }
             if (screenId === 'anticiposScreen') { renderAnticipos(); }
+            if (screenId === 'menuScreen') activarPantallaPrincipal();
         }
         function goBack() {
             screenHistory.pop();
