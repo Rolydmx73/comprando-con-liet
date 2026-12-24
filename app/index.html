@@ -2514,50 +2514,55 @@ async function cargarCobrosPendientes() {
     await renderCxCLista();
 }
         
+// ===== APLICAR ANTICIPO CLIENTE SEGURO (bandera + RPC) =====
+let aplicandoAnticipoCli = false;
+
 async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
+    if (aplicandoAnticipoCli) return;
     if (!confirm(`¿Aplicar anticipo a esta factura por hasta $${saldoUSD.toFixed(2)} USD?`)) return;
 
-    const { data: anticipos } = await db.from('cobros').select('*').eq('cliente_id', clienteId).eq('es_anticipado', true).eq('aplicado', false).order('fecha', { ascending: true });
-    if (!anticipos || anticipos.length === 0) { alert('No hay anticipos disponibles.'); return; }
+    aplicandoAnticipoCli = true;
+    try {
+        // Si tienes una RPC para aplicar anticipo de cliente, úsala aquí.
+        // Por ahora, usamos la lógica directa (con permisos de authenticated).
+        const { data: anticipos } = await db.from('cobros').select('*').eq('cliente_id', clienteId).eq('es_anticipado', true).eq('aplicado', false).order('fecha', { ascending: true });
+        if (!anticipos || anticipos.length === 0) { alert('No hay anticipos disponibles.'); return; }
 
-    let restanteUSD = saldoUSD;
-    const tasa = getTasaCambio();
+        let restanteUSD = saldoUSD;
+        const tasa = getTasaCambio();
 
-    for (const ant of anticipos) {
-        if (restanteUSD <= 0.01) break;
-        const antUSD = ant.moneda === 'CUP' ? ant.monto / (ant.tasa_cambio || 970) : ant.monto;
-        const aplicarUSD = Math.min(antUSD, restanteUSD);
-        const aplicarMonto = ant.moneda === 'CUP' ? aplicarUSD * (ant.tasa_cambio || 970) : aplicarUSD;
+        for (const ant of anticipos) {
+            if (restanteUSD <= 0.01) break;
+            const antUSD = ant.moneda === 'CUP' ? ant.monto / (ant.tasa_cambio || 970) : ant.monto;
+            const aplicarUSD = Math.min(antUSD, restanteUSD);
+            const aplicarMonto = ant.moneda === 'CUP' ? aplicarUSD * (ant.tasa_cambio || 970) : aplicarUSD;
 
-        // Crear cobro aplicado a la factura
-        await db.from('cobros').insert([{
-            factura_id: facturaId,
-            monto: aplicarMonto,
-            moneda: ant.moneda,
-            tasa_cambio: ant.tasa_cambio || tasa,
-            metodo: 'anticipo',
-            fecha: new Date().toISOString().split('T')[0],
-            notas: `Aplicación de anticipo ${ant.id}`,
-            es_anticipado: false,
-            cliente_id: clienteId,
-            cliente_nombre: ant.cliente_nombre
-        }]);
+            await db.from('cobros').insert([{
+                factura_id: facturaId, monto: aplicarMonto, moneda: ant.moneda, tasa_cambio: ant.tasa_cambio || tasa,
+                metodo: 'anticipo', fecha: new Date().toISOString().split('T')[0],
+                notas: `Aplicación de anticipo ${ant.id}`, es_anticipado: false, aplicado: false,
+                cliente_id: clienteId, cliente_nombre: ant.cliente_nombre
+            }]);
 
-        // Reducir o marcar el anticipo original
-        const restanteAnt = antUSD - aplicarUSD;
-        if (restanteAnt <= 0.01) {
-            await db.from('cobros').update({ aplicado: true }).eq('id', ant.id);
-        } else {
-            const nuevoMonto = ant.moneda === 'CUP' ? restanteAnt * (ant.tasa_cambio || 970) : restanteAnt;
-            await db.from('cobros').update({ monto: nuevoMonto }).eq('id', ant.id);
+            const restanteAnt = antUSD - aplicarUSD;
+            if (restanteAnt <= 0.01) await db.from('cobros').update({ aplicado: true }).eq('id', ant.id);
+            else {
+                const nuevoMonto = ant.moneda === 'CUP' ? restanteAnt * (ant.tasa_cambio || 970) : restanteAnt;
+                await db.from('cobros').update({ monto: nuevoMonto }).eq('id', ant.id);
+            }
+            restanteUSD -= aplicarUSD;
         }
-        restanteUSD -= aplicarUSD;
-    }
 
-    await actualizarEstadoFactura(facturaId);
-    showToast('Anticipo aplicado correctamente');
-    await cargarCobrosPendientes();
-    if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
+        await actualizarEstadoFactura(facturaId);
+        showToast('Anticipo aplicado correctamente');
+        await cargarCobrosPendientes();
+        if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
+    } catch (err) {
+        console.error('Error general aplicando anticipo cliente:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        aplicandoAnticipoCli = false;
+    }
 }
         async function cargarCobrosCache() {
             const { data, error } = await db.from('cobros').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
@@ -3525,28 +3530,28 @@ async function renderCxP() {
     lista.innerHTML = html;
 }
 
-// ===== APLICAR ANTICIPO PROVEEDOR SEGURO (con RPC) =====
+// ===== APLICAR ANTICIPO PROVEEDOR SEGURO (bandera + RPC) =====
+let aplicandoAnticipoProv = false;
+
 async function aplicarAnticipoProveedor(compraId, proveedorId, saldoUSD) {
+    if (aplicandoAnticipoProv) return;
     if (!confirm(`¿Aplicar anticipo a esta recepción por hasta $${saldoUSD.toFixed(2)} USD?`)) return;
 
+    aplicandoAnticipoProv = true;
     try {
         const { data, error } = await db.rpc('aplicar_anticipo_proveedor_seguro', {
             p_compra_id: compraId,
             p_proveedor_id: proveedorId,
             p_saldo_usd: saldoUSD
         });
-
-        if (error) {
-            console.error('Error aplicando anticipo:', error);
-            alert('Error al aplicar el anticipo: ' + error.message);
-            return;
-        }
-
+        if (error) { alert('Error: ' + error.message); return; }
         showToast('Anticipo aplicado correctamente');
         await cargarCxP();
     } catch (err) {
         console.error('Error general aplicando anticipo:', err);
         alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        aplicandoAnticipoProv = false;
     }
 }
 
