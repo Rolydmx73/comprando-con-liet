@@ -2561,7 +2561,7 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
     } finally {
         aplicandoAnticipoCli = false;
     }
-}
+} 
         
         async function cargarCobrosCache() {
             const { data, error } = await db.from('cobros').select('*').order('fecha', { ascending: false }).order('creado_en', { ascending: false });
