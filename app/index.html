@@ -2974,29 +2974,64 @@ function abrirFormProductoMayor(id) {
     }
     document.getElementById('modalProductoMayor').classList.remove('hidden');
 }
+        
+// ===== PRODUCTO MAYOR SEGURO (con idempotencia) =====
+let guardandoProductoMayor = false;
+let solicitudProductoPendiente = null;
+
 async function guardarProductoMayor() {
-    const id = document.getElementById('mpId').value;
+    if (guardandoProductoMayor) return;
+
+    const id = document.getElementById('mpId').value || null;
     const codigo = document.getElementById('mpCodigo').value.trim();
     const nombre = document.getElementById('mpNombre').value.trim();
     if (!codigo || !nombre) { alert('Código y nombre requeridos'); return; }
-    const obj = {
-        codigo, nombre,
-        descripcion: document.getElementById('mpDescripcion').value,
-        precio_usd: parseFloat(document.getElementById('mpPrecio').value) || 0,
-        costo_usd: parseFloat(document.getElementById('mpCosto').value) || 0,
-        imagen_url: document.getElementById('mpImagen').value,
-        tallas: document.getElementById('mpTallas').value,
-        tipo_propiedad: document.getElementById('mpTipoPropiedad').value,
-        proveedor_id: document.getElementById('mpProveedor').value || null,
-        activo: document.getElementById('mpActivo').value === 'true'
-    };
-    const res = id ? await db.from('productos').update(obj).eq('id', id) : await db.from('productos').insert([obj]);
-    if (res.error) { alert('Error: ' + res.error.message); return; }
-    document.getElementById('modalProductoMayor').classList.add('hidden');
-    await cargarDatosIniciales();
-    showToast('Producto guardado');
-    if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
-    if (!document.getElementById('inventarioScreen').classList.contains('hidden')) renderInventario();
+
+    const descripcion = document.getElementById('mpDescripcion').value;
+    const precio = parseFloat(document.getElementById('mpPrecio').value) || 0;
+    const costo = parseFloat(document.getElementById('mpCosto').value) || 0;
+    const imagen = document.getElementById('mpImagen').value;
+    const tallas = document.getElementById('mpTallas').value;
+    const tipoPropiedad = document.getElementById('mpTipoPropiedad').value;
+    const proveedorId = document.getElementById('mpProveedor').value || null;
+    const activo = document.getElementById('mpActivo').value === 'true';
+
+    if (!id) {
+        const contenido = JSON.stringify({ codigo, nombre, descripcion, precio, costo, imagen, tallas, tipoPropiedad, proveedorId, activo });
+        if (!solicitudProductoPendiente || solicitudProductoPendiente.contenido !== contenido) {
+            solicitudProductoPendiente = { id: crypto.randomUUID(), contenido };
+        }
+    }
+
+    guardandoProductoMayor = true;
+    try {
+        const { data, error } = await db.rpc('guardar_producto_mayor_seguro', {
+            p_solicitud_id: solicitudProductoPendiente ? solicitudProductoPendiente.id : null,
+            p_producto_id: id,
+            p_codigo: codigo,
+            p_nombre: nombre,
+            p_descripcion: descripcion,
+            p_precio_usd: precio,
+            p_costo_usd: costo,
+            p_imagen_url: imagen,
+            p_tallas: tallas,
+            p_tipo_propiedad: tipoPropiedad,
+            p_proveedor_id: proveedorId,
+            p_activo: activo
+        });
+        if (error) { alert('Error: ' + error.message); return; }
+        solicitudProductoPendiente = null;
+        showToast(id ? 'Producto actualizado' : 'Producto guardado' + (data.repetida ? ' (ya existía)' : ''));
+        document.getElementById('modalProductoMayor').classList.add('hidden');
+        await cargarDatosIniciales();
+        if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
+        if (!document.getElementById('inventarioScreen').classList.contains('hidden')) renderInventario();
+    } catch (err) {
+        console.error('Error general producto:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    } finally {
+        guardandoProductoMayor = false;
+    }
 }
 
 // ===== NUEVA RECEPCIÓN (IR) =====
