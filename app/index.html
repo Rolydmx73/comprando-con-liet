@@ -409,7 +409,7 @@ body {
     </div>
 
     <div id="appScreen" class="hidden">
-        <div class="header">
+        <div class="header" id="appHeader">
             <button class="back-btn hidden" id="backBtn" onclick="goBack()">←</button>
             <span id="headerTitle">Liet ERP</span>
         </div>
@@ -1498,6 +1498,7 @@ async function login() {
         document.getElementById('appScreen').classList.remove('hidden');
 
         await cargarDatosIniciales();
+        showScreen('menuScreen');
     }
 }
 
@@ -1579,6 +1580,7 @@ async function verificarSesion() {
         document.getElementById('appScreen').classList.remove('hidden');
 
         await cargarDatosIniciales();
+        showScreen('menuScreen');
     } else {
         document.getElementById('appScreen').classList.add('hidden');
         document.getElementById('loginScreen').classList.remove('hidden');
@@ -1613,6 +1615,8 @@ verificarSesion();
             if (screenId === 'notasCreditoScreen') { renderNotasCredito(); }
             if (screenId === 'anticiposScreen') { renderAnticipos(); }
             if (screenId === 'menuScreen') activarPantallaPrincipal();
+            if (screenId === 'menuScreen') {document.getElementById('appHeader').classList.add('hidden');activarPantallaPrincipal();} 
+            else {document.getElementById('appHeader').classList.remove('hidden');}
         }
         function goBack() {
             screenHistory.pop();
