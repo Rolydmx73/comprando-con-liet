@@ -409,7 +409,7 @@ body {
     </div>
 
     <div id="appScreen" class="hidden">
-        <div class="header" id="appHeader">
+        <div class="header hidden" id="appHeader">
             <button class="back-btn hidden" id="backBtn" onclick="goBack()">←</button>
             <span id="headerTitle">Liet ERP</span>
         </div>
@@ -1597,6 +1597,7 @@ verificarSesion();
             document.getElementById(screenId).classList.remove('hidden');
             screenHistory.push(screenId);
             document.getElementById('backBtn').classList.remove('hidden');
+            document.getElementById('appHeader').classList.add('hidden');
             document.getElementById('carritoBar').classList.toggle('hidden', screenId !== 'inventarioScreen' || carritoFacturacion.length === 0);
             document.getElementById('carritoPanel').classList.add('hidden');
             if (screenId === 'leadsScreen') cargarLeads();
