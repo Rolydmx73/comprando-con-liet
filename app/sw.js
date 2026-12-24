@@ -1,4 +1,4 @@
-const CACHE_NAME = 'liet-erp-v76';
+const CACHE_NAME = 'liet-erp-v77';
 const urlsToCache = [
   '/comprando-con-liet/app/',
   '/comprando-con-liet/app/index.html',
