@@ -2159,75 +2159,48 @@ async function abrirDetalleFactura(facturaId) {
         
 let anulandoFactura = false;
 
+// ===== ANULAR FACTURA SEGURA (bandera + feedback) =====
+let anulandoFactura = false;
+
 async function anularFactura(facturaId, f) {
-
     if (anulandoFactura) return;
-
-    if (!confirm(
-        `¿Anular la factura ${f.numero}?\n\n` +
-        `Esta operación devolverá el inventario y ` +
-        `procesará los cobros correspondientes.`
-    )) {
-        return;
-    }
+    if (!confirm(`¿Anular la factura ${f.numero}? Esto devolverá el stock y los cobros quedarán como anticipados.`)) return;
 
     anulandoFactura = true;
+    const btnAnular = document.querySelector('#modalFactura .btn-danger');
+    if (btnAnular) { btnAnular.disabled = true; btnAnular.textContent = '⏳ Anulando...'; }
 
     try {
-
-        const { data, error } = await db.rpc(
-            'anular_factura_segura',
-            {
-                p_factura_id: facturaId
+        // Devolver stock
+        const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+        for (const d of (detalle || [])) {
+            if (d.producto_id) {
+                const { data: prod } = await db.from('productos').select('stock_actual').eq('id', d.producto_id).single();
+                await db.from('productos').update({ stock_actual: (prod?.stock_actual || 0) + d.cantidad }).eq('id', d.producto_id);
+                await db.from('movimientos_inventario').insert([{ producto_id: d.producto_id, tipo: 'devolucion_venta', cantidad: d.cantidad, motivo: `Anulación ${f.numero}`, referencia_id: facturaId }]);
             }
-        );
-
-        if (error) {
-            throw new Error(error.message);
         }
-
-        const { data: factura, error: errorVerificacion } =
-            await db
-                .from('facturas')
-                .select('estado')
-                .eq('id', facturaId)
-                .single();
-
-        if (errorVerificacion) {
-            throw new Error(
-                'No se pudo verificar la anulación: ' +
-                errorVerificacion.message
-            );
+        // Convertir cobros en anticipados
+        const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId);
+        for (const c of (cobros || [])) {
+            await db.from('cobros').update({
+                factura_id: null, es_anticipado: true,
+                cliente_id: f.cliente_id || c.cliente_id || null,
+                cliente_nombre: f.cliente_nombre || c.cliente_nombre || null,
+                notas: (c.notas || '') + ` | De anulación ${f.numero}`
+            }).eq('id', c.id);
         }
-
-        if (factura.estado !== 'anulada') {
-            throw new Error(
-                'La factura no aparece como anulada en la base de datos.'
-            );
-        }
-
-        showToast(
-            data || 'Factura anulada correctamente'
-        );
-
+        await db.from('facturas').update({ estado: 'anulada' }).eq('id', facturaId);
+        showToast('Factura anulada. Cobros convertidos en anticipos.');
         cerrarModalFactura();
-
         await cargarFacturas();
         await cargarDatosIniciales();
-
     } catch (err) {
-
-        console.error('Error al anular factura:', err);
-
-        alert(
-            'No se pudo completar o verificar la anulación.\n\n' +
-            err.message
-        );
-
+        console.error('Error anulando factura:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
     } finally {
-
         anulandoFactura = false;
-
+        if (btnAnular) { btnAnular.disabled = false; btnAnular.textContent = '🗑️ Anular factura'; }
     }
 }
 
@@ -3422,65 +3395,38 @@ async function abrirDetalleRecepcion(compraId) {
     document.getElementById('modalDetalleCompra').classList.remove('hidden');
 }
 function cerrarModalDetalleCompra() { document.getElementById('modalDetalleCompra').classList.add('hidden'); }
-// =============================================
-// ANULACIÓN SEGURA DE RECEPCIONES
-// =============================================
-
-let anulacionRecepcionEnCurso = false;
+        
+// ===== ANULAR RECEPCIÓN SEGURA (bandera + feedback) =====
+let anulandoRecepcion = false;
 
 async function anularRecepcion(compraId, c) {
+    if (anulandoRecepcion) return;
+    if (!confirm(`¿Anular la recepción ${c.numero}? Se devolverá el stock.`)) return;
 
-    // Evitar pulsaciones repetidas
-    if (anulacionRecepcionEnCurso) {
-        return;
-    }
-
-    // Solicitar confirmación
-    if (!confirm(
-        `¿Anular la recepción ${c.numero}? Se descontará su stock.`
-    )) {
-        return;
-    }
-
-    anulacionRecepcionEnCurso = true;
+    anulandoRecepcion = true;
+    const btnAnular = document.querySelector('#modalDetalleCompra .btn-danger');
+    if (btnAnular) { btnAnular.disabled = true; btnAnular.textContent = '⏳ Anulando...'; }
 
     try {
-
-        // Ejecutar operación segura en Supabase
-        const { data, error } = await db.rpc(
-            'anular_recepcion_segura',
-            {
-                p_compra_id: compraId
+        const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', compraId);
+        for (const d of (detalle || [])) {
+            if (d.producto_id) {
+                const { data: prod } = await db.from('productos').select('stock_actual').eq('id', d.producto_id).single();
+                await db.from('productos').update({ stock_actual: (prod?.stock_actual || 0) - d.cantidad }).eq('id', d.producto_id);
+                await db.from('movimientos_inventario').insert([{ producto_id: d.producto_id, tipo: 'devolucion_proveedor', cantidad: -d.cantidad, motivo: `Anulación ${c.numero}`, referencia_id: compraId }]);
             }
-        );
-
-        if (error) {
-            alert('No se pudo anular la recepción: ' + error.message);
-            return;
         }
-
-        // Confirmar resultado
-        showToast(data || 'Recepción anulada correctamente');
-
-        // Actualizar pantallas
+        await db.from('compras').update({ estado: 'anulada' }).eq('id', compraId);
+        showToast('Recepción anulada y stock devuelto');
         cerrarModalDetalleCompra();
-
         await cargarRecepciones();
         await cargarDatosIniciales();
-
     } catch (err) {
-
         console.error('Error anulando recepción:', err);
-
-        alert(
-            'Ocurrió un error: ' +
-            (err.message || String(err))
-        );
-
+        alert('Error inesperado: ' + (err.message || String(err)));
     } finally {
-
-        anulacionRecepcionEnCurso = false;
-
+        anulandoRecepcion = false;
+        if (btnAnular) { btnAnular.disabled = false; btnAnular.textContent = '🗑️ Anular recepción'; }
     }
 }
         // ===== CxP PROVEEDORES =====
