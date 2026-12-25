@@ -6694,11 +6694,9 @@ async function aplicarNotaAFactura(notaId, clienteId) {
         alert('No hay facturas pendientes de ese cliente para aplicar la nota.');
         return;
     }
-    let opciones = 'Elige el número de factura:
-';
+let opciones = 'Elige el número de factura:\n';
     facturas.forEach((f, i) => {
-        opciones += `${i + 1}. ${f.numero} — ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)} (${f.estado})
-`;
+        opciones += `${i + 1}. ${f.numero} — ${f.moneda} ${parseFloat(f.total || 0).toFixed(2)} (${f.estado})\n`;
     });
     const seleccion = prompt(opciones);
     if (!seleccion) return;
