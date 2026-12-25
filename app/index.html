@@ -2638,14 +2638,11 @@ async function abrirFichaProducto(productoId) {
         kc.innerHTML = html;
     }
 
-    // 2. Lotes (orden FIFO: los más viejos arriba)
+// 2. Lotes (orden FIFO: los más viejos arriba)
     const lc = document.getElementById('lotesCont');
-    const { data: lotes, error: errLotes } = await db
-        .from('inventario_lotes')
-        .select('id, fecha_recepcion, costo_unitario, cantidad_recibida, cantidad_disponible, estado, compra_id')
-        .eq('producto_id', productoId)
-        .order('fecha_recepcion', { ascending: true })
-        .order('creado_en', { ascending: true });
+    const { data: lotes, error: errLotes } = await db.rpc('consultar_lotes_producto_seguro', {
+        p_producto_id: productoId
+    });
 
     if (errLotes) {
         lc.innerHTML = `<p style="color:#e74c3c; font-size:0.9em;">Error cargando lotes: ${errLotes.message}</p>`;
@@ -2656,20 +2653,12 @@ async function abrirFichaProducto(productoId) {
         return;
     }
 
-    const compraIds = [...new Set(lotes.map(l => l.compra_id).filter(Boolean))];
-    let compraNumMap = {};
-    if (compraIds.length > 0) {
-        const { data: comps } = await db.from('compras').select('id, numero').in('id', compraIds);
-        (comps || []).forEach(c => compraNumMap[c.id] = c.numero);
-    }
-
     let lHtml = `<table class="kardex-table"><thead><tr><th>IR</th><th>Fecha</th><th>Costo</th><th>Rec.</th><th>Disp.</th><th>Estado</th></tr></thead><tbody>`;
     lotes.forEach(l => {
-        const ir = l.compra_id ? (compraNumMap[l.compra_id] || '—') : '—';
         const fecha = l.fecha_recepcion ? new Date(l.fecha_recepcion + 'T00:00:00').toLocaleDateString('es-ES') : '—';
         const colorEstado = l.estado === 'activo' ? '#27ae60' : (l.estado === 'anulado' ? '#e74c3c' : '#888');
         lHtml += `<tr>
-            <td style="font-size:0.8em;">${ir}</td>
+            <td style="font-size:0.8em;">${l.compra_numero || '—'}</td>
             <td>${fecha}</td>
             <td>$${parseFloat(l.costo_unitario || 0).toFixed(2)}</td>
             <td>${l.cantidad_recibida}</td>
