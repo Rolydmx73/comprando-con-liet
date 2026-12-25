@@ -3289,9 +3289,6 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
          }
          showToast('Anticipo aplicado correctamente');
      }
-
-
-        }
         await cargarCobrosPendientes();
         if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
     } catch (err) {
