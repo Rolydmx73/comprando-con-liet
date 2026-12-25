@@ -3419,10 +3419,9 @@ async function renderListaCobros() {
                 div.innerHTML = `
                     <strong>🔄 APLICACIÓN DE ANTICIPO — ${numeroFact} (${cliNombre})</strong>
                     <small>💵 ${a.moneda} ${parseFloat(a.monto).toFixed(2)} | <span style="color:#8e44ad;"><b>No suma doble a caja</b></span></small>
-                    <br><button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verFacturaDesdeCobro('${factId}')">👁️ Ver factura</button> `;
+                    <br><button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verFacturaDesdeCobro('${factId}')">👁️ Ver factura</button> 
                     <button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="revertirAplicacionAnticipo('${factId}', '${a.anticipo_id}')">↩️ Revertir</button>
-
-                
+                    `;
                 lista.appendChild(div);
             });
         });
