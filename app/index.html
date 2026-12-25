@@ -2792,10 +2792,7 @@ async function abrirDetalleFactura(facturaId) {
     }
     detalleHTML += '</tbody></table>';
 
-    // Cargar cobros
-    const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
-    let cobrosHTML = '';
-        // Cargar cobros directos y aplicaciones de anticipos
+     // Cargar cobros directos y aplicaciones de anticipos
     const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
     const { porFactura } = await obtenerMapaAplicacionesAnticipos();
     const appsFact = porFactura[facturaId] || [];
@@ -2812,6 +2809,7 @@ async function abrirDetalleFactura(facturaId) {
         cobrosHTML += '</ul>';
     }
 
+    // Pintar el modal
     if (cobros && cobros.length > 0) {
         cobrosHTML = '<h4>Cobros registrados</h4><ul>';
         cobros.forEach(c => {
