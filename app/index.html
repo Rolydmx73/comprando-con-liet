@@ -3371,7 +3371,9 @@ async function renderListaCobros() {
         return;
     }
     
-    const { porAnticipoUSD } = await obtenerMapaAplicacionesAnticipos();
+    const { porAnticipoUSD, porFactura } = await obtenerMapaAplicacionesAnticipos();
+
+    // 1. Pintar los cobros reales y anticipos
     filtrados.forEach(c => {
         const numeroFact = c.factura_id ? (facturasNumeroMap[c.factura_id] || '—') : null;
         const tipoLabel = c.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${numeroFact || 'Factura'}`;
@@ -3398,6 +3400,31 @@ async function renderListaCobros() {
         `;
         lista.appendChild(div);
     });
+
+    // 2. Pintar las aplicaciones de anticipo (solo si no se filtró exclusivamente por "anticipado")
+    if (tipo !== 'anticipado') {
+        Object.keys(porFactura || {}).forEach(factId => {
+            const apps = porFactura[factId] || [];
+            const numeroFact = facturasNumeroMap[factId] || 'Factura';
+            apps.forEach(a => {
+                const antOrig = cobrosCache.find(x => x.id === a.anticipo_id);
+                const cliNombre = antOrig ? (antOrig.cliente_nombre || 'Cliente') : 'Cliente';
+                if (q) {
+                    const textoBusq = `${numeroFact} ${cliNombre} aplicacion anticipo`.toLowerCase();
+                    if (!textoBusq.includes(q)) return;
+                }
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                div.style.borderLeft = '4px solid #8e44ad';
+                div.innerHTML = `
+                    <strong>🔄 APLICACIÓN DE ANTICIPO — ${numeroFact} (${cliNombre})</strong>
+                    <small>💵 ${a.moneda} ${parseFloat(a.monto).toFixed(2)} | <span style="color:#8e44ad;"><b>No suma doble a caja</b></span></small>
+                    <br><button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verFacturaDesdeCobro('${factId}')">👁️ Ver factura</button>
+                `;
+                lista.appendChild(div);
+            });
+        });
+    }
 
 }
         function limpiarFiltrosCobros() {
