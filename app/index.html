@@ -1683,9 +1683,7 @@ function onClienteChange() {
 }
 
 async function obtenerMapaAplicacionesAnticipos() {
-    const { data: apps, error } = await db
-        .from('aplicaciones_anticipos')
-        .select('anticipo_id, factura_id, monto, moneda, tasa_cambio');
+    const { data: apps, error } = await db.rpc('consultar_aplicaciones_anticipos_seguro');
     if (error) {
         console.error('Error leyendo aplicaciones_anticipos:', error);
         return { porAnticipoUSD: {}, porFactura: {} };
@@ -1706,6 +1704,7 @@ async function obtenerMapaAplicacionesAnticipos() {
     });
     return { porAnticipoUSD, porFactura };
 }
+
         
 
 async function verificarAnticiposCliente() {
@@ -7147,6 +7146,7 @@ async function renderAnticipos() {
     const texto = (document.getElementById('antTexto').value || '').toLowerCase();
 
     let lista = [];
+    const { porAnticipoUSD } = await obtenerMapaAplicacionesAnticipos();
 
     // Anticipos de clientes (cobros con es_anticipado = true)
     if (tipo === 'todos' || tipo === 'cliente') {
@@ -7155,14 +7155,23 @@ async function renderAnticipos() {
         else if (estado === 'aplicado') q = q.eq('aplicado', true);
         if (filtroId !== 'todos' && tipo === 'cliente') q = q.eq('cliente_id', filtroId);
         const { data } = await q;
-        (data || []).forEach(c => {
-            lista.push({
-                origen: 'cliente', id: c.id, nombre: c.cliente_nombre || '—',
-                cliente_id: c.cliente_id, monto: c.monto, moneda: c.moneda, tasa: c.tasa_cambio,
-                fecha: c.fecha, notas: c.notas, aplicado: c.aplicado,
-                montoUSD: c.moneda === 'CUP' ? c.monto / (c.tasa_cambio || 970) : c.monto
-            });
-        });
+(data || []).forEach(c => {
+    const tasa = Number(c.tasa_cambio) > 0 ? Number(c.tasa_cambio) : 970;
+    const montoUSDInicial = c.moneda === 'CUP' ? Number(c.monto) / tasa : Number(c.monto);
+    const usadoUSD = porAnticipoUSD[c.id] || 0;
+    const disponibleUSD = Math.max(montoUSDInicial - usadoUSD, 0);
+    const yaAgotado = c.aplicado || disponibleUSD <= 0.01;
+    if (estado === 'pendiente' && yaAgotado) return;
+    if (estado === 'aplicado' && !yaAgotado) return;
+
+    lista.push({
+        origen: 'cliente', id: c.id, nombre: c.cliente_nombre || '—',
+        cliente_id: c.cliente_id, monto: c.monto, moneda: c.moneda, tasa: c.tasa_cambio,
+        fecha: c.fecha, notas: c.notas, aplicado: yaAgotado,
+        montoUSD: disponibleUSD
+    });
+});
+
     }
 
     // Anticipos de proveedores (pagos_proveedor con es_anticipado = true)
