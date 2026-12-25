@@ -3509,18 +3509,24 @@ async function renderAnticiposCobros() {
     const lista = document.getElementById('anticiposLista');
     if (!lista) return;
 
-    let filtrados = (window._anticiposCache || []).slice();
+    const { porAnticipoUSD } = await obtenerMapaAplicacionesAnticipos();
+
+    let filtrados = (window._anticiposCache || []).map(a => {
+        const tasa = Number(a.tasa_cambio) > 0 ? Number(a.tasa_cambio) : 970;
+        const inicialUSD = a.moneda === 'CUP' ? Number(a.monto) / tasa : Number(a.monto);
+        const usadoUSD = porAnticipoUSD[a.id] || 0;
+        const disponibleUSD = Math.max(inicialUSD - usadoUSD, 0);
+        return { ...a, inicialUSD, usadoUSD, disponibleUSD };
+    }).filter(a => a.disponibleUSD > 0.01);
+
     if (clienteFiltro !== 'todos') {
         filtrados = filtrados.filter(a => a.cliente_id === clienteFiltro);
     }
 
-    const totalUSD = filtrados.reduce((s, a) => {
-        const monto = parseFloat(a.monto || 0);
-        return s + (a.moneda === 'CUP' ? monto / (a.tasa_cambio || 970) : monto);
-    }, 0);
+    const totalUSD = filtrados.reduce((s, a) => s + a.disponibleUSD, 0);
 
     const totalesEl = document.getElementById('totalesAnticipos');
-    totalesEl.innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Anticipos</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Total USD (equiv.)</span></div>`;
+    totalesEl.innerHTML = `<div><span class="num">${filtrados.length}</span><span class="lbl">Anticipos</span></div><div><span class="num">$${totalUSD.toFixed(2)}</span><span class="lbl">Disponible USD</span></div>`;
 
     lista.innerHTML = '';
     if (filtrados.length === 0) {
@@ -3532,14 +3538,16 @@ async function renderAnticiposCobros() {
         const div = document.createElement('div');
         div.className = 'list-item';
         div.innerHTML = `
-            <strong>⏳ ANTICIPO — ${a.cliente_nombre || 'Cliente desconocido'}</strong>
-            <small>📅 ${a.fecha} | 💵 ${a.moneda} ${parseFloat(a.monto).toFixed(2)} (${a.metodo})</small>
+            <strong>⏳ ANTICIPADO — ${a.cliente_nombre || 'Cliente desconocido'}</strong>
+            <small>📅 ${a.fecha} | 💵 Inicial: ${a.moneda} ${parseFloat(a.monto).toFixed(2)} (${a.metodo})</small>
+            <br><small style="color:#27ae60;"><b>Saldo disponible: $${a.disponibleUSD.toFixed(2)} USD</b> (Usado: $${a.usadoUSD.toFixed(2)})</small>
             ${a.notas ? `<br><small>📝 ${a.notas}</small>` : ''}
             <button class="btn btn-danger" style="margin-top:8px; padding:6px 10px; font-size:0.8em; width:auto;" onclick="eliminarCobro('${a.id}', '')">🗑️ Eliminar</button>
         `;
         lista.appendChild(div);
     });
 }
+
        // ===== PROVEEDORES =====
 async function cargarProveedoresCache() {
     const { data } = await db.from('proveedores').select('*').order('nombre');
