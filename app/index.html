@@ -3370,13 +3370,27 @@ async function renderListaCobros() {
         lista.innerHTML = '<p style="text-align:center;color:#999;">No hay cobros que coincidan.</p>';
         return;
     }
+    
+    const { porAnticipoUSD } = await obtenerMapaAplicacionesAnticipos();
     filtrados.forEach(c => {
         const numeroFact = c.factura_id ? (facturasNumeroMap[c.factura_id] || '—') : null;
         const tipoLabel = c.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${numeroFact || 'Factura'}`;
-        const div = document.createElement('div'); div.className = 'list-item';
+
+        let extraAnticipo = '';
+        if (c.es_anticipado) {
+            const tasaAnt = Number(c.tasa_cambio) > 0 ? Number(c.tasa_cambio) : 970;
+            const inicialUSD = c.moneda === 'CUP' ? Number(c.monto) / tasaAnt : Number(c.monto);
+            const usadoUSD = porAnticipoUSD[c.id] || 0;
+            const disponibleUSD = Math.max(inicialUSD - usadoUSD, 0);
+            extraAnticipo = `<br><small style="color:${disponibleUSD <= 0.01 ? '#888' : '#27ae60'};"><b>Saldo disponible: $${disponibleUSD.toFixed(2)} USD</b> (Usado: $${usadoUSD.toFixed(2)})</small>`;
+        }
+
+        const div = document.createElement('div');
+        div.className = 'list-item';
         div.innerHTML = `
             <strong>${tipoLabel} — ${c.cliente_nombre || 'Cliente desconocido'}</strong>
             <small>📅 ${c.fecha} | 💵 ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</small>
+            ${extraAnticipo}
             ${c.notas ? `<br><small>📝 ${c.notas}</small>` : ''}
             ${c.factura_id ? `<button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verFacturaDesdeCobro('${c.factura_id}')">👁️ Ver factura</button>` : ''}
             <button class="btn btn-warning" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="editarCobro('${c.id}')">✏️ Editar</button>
@@ -3384,6 +3398,7 @@ async function renderListaCobros() {
         `;
         lista.appendChild(div);
     });
+
 }
         function limpiarFiltrosCobros() {
             document.getElementById('filtroCobroTexto').value = '';
