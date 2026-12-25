@@ -3245,6 +3245,7 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
         }
 
 
+        const { porAnticipoUSD } = await obtenerMapaAplicacionesAnticipos();
         let restanteUSD = Number(saldoUSD) || 0;
         let aplicados = 0;
 
@@ -3253,7 +3254,9 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
 
             const tasaAnt = Number(ant.tasa_cambio) > 0 ? Number(ant.tasa_cambio) : getTasaCambio();
             const antMonto = Number(ant.monto) || 0;
-            const antUSD = ant.moneda === 'CUP' ? antMonto / tasaAnt : antMonto;
+            const antInicialUSD = ant.moneda === 'CUP' ? antMonto / tasaAnt : antMonto;
+            const antUsadoUSD = porAnticipoUSD[ant.id] || 0;
+            const antUSD = Math.max(antInicialUSD - antUsadoUSD, 0);
             if (antUSD <= 0.01) continue;
 
             const aplicarUSD = Math.min(antUSD, restanteUSD);
@@ -3291,6 +3294,7 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
     } finally {
         aplicandoAnticipoCli = false;
     }
+
 }
  
         
