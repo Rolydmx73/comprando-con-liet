@@ -2862,6 +2862,28 @@ let anulandoFactura = false;
 async function anularFactura(facturaId, f) {
     if (anulandoFactura) return;
     if (!confirm(`¿Anular la factura ${f.numero}? Esto devolverá el stock y los cobros quedarán como anticipados.`)) return;
+  
+    // Protección: verificar si la factura tiene anticipos aplicados antes de anular
+    const { porFactura } = await obtenerMapaAplicacionesAnticipos();
+    const appsDeEstaFactura = porFactura[facturaId] || [];
+    if (appsDeEstaFactura.length > 0) {
+        const confirmarRev = confirm(
+            `⚠️ Esta factura tiene ${appsDeEstaFactura.length} aplicación(es) de anticipo.\n\n` +
+            `Si la cancelas, ese saldo debe devolverse al anticipo del cliente para no dejar dinero huérfano.\n\n` +
+            `¿Deseas revertir automáticamente el anticipo y continuar con la cancelación?`
+        );
+        if (!confirmarRev) return;
+
+        const { error: errRev } = await db.rpc('revertir_aplicacion_anticipo_seguro', {
+            p_factura_id: facturaId,
+            p_anticipo_id: null
+        });
+        if (errRev) {
+            alert('No se pudo revertir el anticipo. Cancelación frenada: ' + errRev.message);
+            return;
+        }
+        showToast('Anticipo(s) revertido(s) correctamente');
+    }
 
     anulandoFactura = true;
     const btnAnular = document.querySelector('#modalFactura .btn-danger');
