@@ -2928,6 +2928,93 @@ async function anularFactura(facturaId, f) {
             document.getElementById('cobroMonto').value = monto.toFixed(2);
              document.getElementById('cobroSaldoInfo').innerText = `Saldo pendiente: $${saldoUSD.toFixed(2)} USD (equiv. ${moneda} ${monto.toFixed(2)})`;
           }
+        
+        async function verDetalleCxP(compraId) {
+    try {
+        const { data: comp, error: errComp } = await db
+            .from('compras')
+            .select('id, numero, proveedor_nombre, fecha, total, moneda, estado, es_cxp_consignacion, notas')
+            .eq('id', compraId)
+            .single();
+
+        if (errComp || !comp) {
+            alert('No se pudo cargar el detalle de esta CxP.');
+            return;
+        }
+
+        let mensaje = `DETALLE DE CxP: ${comp.numero}\n`;
+        mensaje += `Proveedor: ${comp.proveedor_nombre || '-'}\n`;
+        mensaje += `Fecha: ${comp.fecha || '-'}\n`;
+        mensaje += `Total: ${Number(comp.total || 0).toFixed(2)} ${comp.moneda || 'USD'} | Estado: ${comp.estado}\n`;
+        mensaje += `Tipo: ${comp.es_cxp_consignacion ? 'Consignación (venta)' : 'Compra'}\n`;
+        if (comp.notas) mensaje += `Notas: ${comp.notas}\n`;
+        mensaje += `\n--- PRODUCTOS ---\n`;
+
+        if (comp.es_cxp_consignacion) {
+            // Extraer el número de factura desde las notas (ej: FAC-2026-019)
+            const match = (comp.notas || '').match(/FAC-\d{4}-\d+/i);
+            const numFactura = match ? match[0] : null;
+
+            if (!numFactura) {
+                mensaje += 'No se encontró la factura origen en las notas.';
+            } else {
+                const { data: fact } = await db
+                    .from('facturas')
+                    .select('id, numero, cliente_nombre, fecha')
+                    .eq('numero', numFactura)
+                    .single();
+
+                if (!fact) {
+                    mensaje += `No se encontró la factura ${numFactura}.`;
+                } else {
+                    mensaje += `Factura origen: ${fact.numero} (${fact.cliente_nombre || '-'})\n\n`;
+                    const { data: items } = await db
+                        .from('factura_detalle')
+                        .select('cantidad, costo_unitario, precio_unitario, productos(codigo, nombre)')
+                        .eq('factura_id', fact.id)
+                        .eq('es_consignacion', true);
+
+                    if (!items || items.length === 0) {
+                        mensaje += 'Sin productos marcados en consignación en esa factura.';
+                    } else {
+                        for (const it of items) {
+                            const cod = it.productos?.codigo || '';
+                            const nom = it.productos?.nombre || 'Producto';
+                            const sub = (Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0);
+                            mensaje += `• ${cod ? cod + ' - ' : ''}${nom}\n`;
+                            mensaje += `  Cant: ${it.cantidad} | Costo unit: ${Number(it.costo_unitario || 0).toFixed(2)} | Subtotal: ${sub.toFixed(2)}\n`;
+                        }
+                    }
+                }
+            }
+        } else {
+            // Compra normal: consultar detalle de compra
+            const { data: items } = await db
+                .from('compra_detalle')
+                .select('cantidad, costo_unitario, subtotal, productos(codigo, nombre)')
+                .eq('compra_id', comp.id);
+
+            if (!items || items.length === 0) {
+                mensaje += 'Sin líneas de detalle registradas.';
+            } else {
+                for (const it of items) {
+                    const cod = it.productos?.codigo || '';
+                    const nom = it.productos?.nombre || 'Producto';
+                    const sub = Number(it.subtotal ?? ((Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0)));
+                    mensaje += `• ${cod ? cod + ' - ' : ''}${nom}\n`;
+                    mensaje += `  Cant: ${it.cantidad} | Costo unit: ${Number(it.costo_unitario || 0).toFixed(2)} | Subtotal: ${sub.toFixed(2)}\n`;
+                }
+            }
+        }
+
+        alert(mensaje);
+    } catch (err) {
+        console.error('Error en verDetalleCxP:', err);
+        alert('Error cargando detalle: ' + (err.message || String(err)));
+    }
+}
+
+        
        async function generarCxPConsignacion(facturaId) {
             // Verificar si ya se generó
             const { data: fact } = await db.from('facturas').select('consignacion_cxp_generada, numero, fecha').eq('id', facturaId).single();
@@ -4321,7 +4408,7 @@ async function renderCxP() {
         anticiposPorProv[a.proveedor_id] = (anticiposPorProv[a.proveedor_id] || 0) + montoUSD;
     });
 
-    let html = '';
+let html = '';
     registros.forEach(r => {
         const c = r.compra;
         const anticipo = c.proveedor_id ? (anticiposPorProv[c.proveedor_id] || 0) : 0;
@@ -4331,6 +4418,7 @@ async function renderCxP() {
             <small>📅 ${c.fecha} | Total: $${r.saldoUSD.toFixed(2)} USD</small><br>
             <b style="color:#e74c3c;">Saldo: $${r.saldoUSD.toFixed(2)} USD</b>
             ${tieneAnticipo ? `<br><small style="color:#2980b9;">💡 Anticipo disponible: $${anticipo.toFixed(2)} USD</small><br><button class="btn btn-warning" style="margin-top:6px;padding:6px 10px;font-size:0.8em;" onclick="aplicarAnticipoProveedor('${c.id}', '${c.proveedor_id}', ${r.saldoUSD})">Aplicar anticipo</button>` : ''}
+            <button class="btn" style="margin-top:8px;margin-right:6px;padding:8px;font-size:0.85em;background:#374151;color:#fff;" onclick="verDetalleCxP('${c.id}')">👁️ Ver detalle</button>
             <button class="btn btn-success" style="margin-top:8px;padding:8px;font-size:0.85em;" onclick='abrirPagoProveedor("${c.id}", ${JSON.stringify(c).replace(/'/g, "&#39;")})'>💰 Pagar</button>
         </div>`;
     });
