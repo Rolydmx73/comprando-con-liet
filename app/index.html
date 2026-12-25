@@ -1682,22 +1682,61 @@ function onClienteChange() {
     verificarAnticiposCliente();
 }
 
+async function obtenerMapaAplicacionesAnticipos() {
+    const { data: apps, error } = await db
+        .from('aplicaciones_anticipos')
+        .select('anticipo_id, factura_id, monto, moneda, tasa_cambio');
+    if (error) {
+        console.error('Error leyendo aplicaciones_anticipos:', error);
+        return { porAnticipoUSD: {}, porFactura: {} };
+    }
+    const porAnticipoUSD = {};
+    const porFactura = {};
+    (apps || []).forEach(a => {
+        const tasa = Number(a.tasa_cambio) > 0 ? Number(a.tasa_cambio) : getTasaCambio();
+        const montoNum = Number(a.monto) || 0;
+        const usd = a.moneda === 'CUP' ? montoNum / tasa : montoNum;
+        if (a.anticipo_id) {
+            porAnticipoUSD[a.anticipo_id] = (porAnticipoUSD[a.anticipo_id] || 0) + usd;
+        }
+        if (a.factura_id) {
+            if (!porFactura[a.factura_id]) porFactura[a.factura_id] = [];
+            porFactura[a.factura_id].push(a);
+        }
+    });
+    return { porAnticipoUSD, porFactura };
+}
+        
+
 async function verificarAnticiposCliente() {
     const clienteId = document.getElementById('facturaCliente').value;
     if (!clienteId) return;
-    const { data: anticipos } = await db.from('cobros').select('monto, moneda, tasa_cambio')
-        .eq('cliente_id', clienteId).eq('es_anticipado', true);
+    const { data: anticipos } = await db.from('cobros')
+        .select('id, monto, moneda, tasa_cambio')
+        .eq('cliente_id', clienteId)
+        .eq('es_anticipado', true)
+        .eq('aplicado', false);
     if (!anticipos || anticipos.length === 0) return;
+
+    const { porAnticipoUSD } = await obtenerMapaAplicacionesAnticipos();
     let totalUSD = 0;
-    anticipos.forEach(a => { totalUSD += a.moneda === 'CUP' ? a.monto / (a.tasa_cambio || 970) : a.monto; });
+    anticipos.forEach(a => {
+        const tasa = Number(a.tasa_cambio) > 0 ? Number(a.tasa_cambio) : getTasaCambio();
+        const montoUSD = a.moneda === 'CUP' ? Number(a.monto) / tasa : Number(a.monto);
+        const usadoUSD = porAnticipoUSD[a.id] || 0;
+        const disponibleUSD = Math.max(montoUSD - usadoUSD, 0);
+        totalUSD += disponibleUSD;
+    });
+
     if (totalUSD > 0.01) {
         const clienteNombre = document.getElementById('facturaClienteInput').value || '';
-        if (confirm(`💡 El cliente ${clienteNombre} tiene un anticipo de $${totalUSD.toFixed(2)} USD. ¿Desea aplicarlo al cobro de esta factura?`)) {
+        if (confirm(`💡 El cliente ${clienteNombre} tiene un anticipo disponible de $${totalUSD.toFixed(2)} USD. ¿Desea aplicarlo al cobro de esta factura?`)) {
             window._anticipoPendiente = totalUSD;
             showToast(`Anticipo disponible: $${totalUSD.toFixed(2)} USD`);
         }
     }
 }
+
         // Clientes modal
         function abrirModalClientes() {
             document.getElementById('buscarClienteModal').value = '';
@@ -2422,36 +2461,27 @@ cargarProductosFactura();
             }
 
             if (anticipos && anticipos.length > 0) {
-
+                const { porAnticipoUSD } = await obtenerMapaAplicacionesAnticipos();
                 let totalAntUSD = 0;
 
                 anticipos.forEach(a => {
-                    totalAntUSD +=
-                        a.moneda === 'CUP'
-                            ? a.monto / (a.tasa_cambio || 970)
-                            : a.monto;
+                    const tasaAnt = Number(a.tasa_cambio) > 0 ? Number(a.tasa_cambio) : 970;
+                    const montoUSD = a.moneda === 'CUP' ? Number(a.monto) / tasaAnt : Number(a.monto);
+                    const usadoUSD = porAnticipoUSD[a.id] || 0;
+                    totalAntUSD += Math.max(montoUSD - usadoUSD, 0);
                 });
 
                 if (totalAntUSD > 0.01) {
-
                     if (confirm(
-                        `El cliente ${clienteNombre} tiene un anticipo de $${totalAntUSD.toFixed(2)} USD. ¿Desea aplicarlo a esta factura?`
+                        `El cliente ${clienteNombre} tiene un anticipo disponible de $${totalAntUSD.toFixed(2)} USD. ¿Desea aplicarlo a esta factura?`
                     )) {
-
-                        const totalUSDLinea = items.reduce(
-                            (s, i) => s + i.precio * i.cantidad,
-                            0
-                        );
-                        await aplicarAnticipo(
-                            facturaId,
-                            clienteId,
-                            totalUSDLinea
-                        );
-
+                        const totalUSDLinea = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
+                        await aplicarAnticipo(facturaId, clienteId, totalUSDLinea);
                         anticipoAplicado = true;
                     }
                 }
             }
+
         }
 
         // =============================================
@@ -2765,6 +2795,23 @@ async function abrirDetalleFactura(facturaId) {
     // Cargar cobros
     const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
     let cobrosHTML = '';
+        // Cargar cobros directos y aplicaciones de anticipos
+    const { data: cobros } = await db.from('cobros').select('*').eq('factura_id', facturaId).order('fecha');
+    const { porFactura } = await obtenerMapaAplicacionesAnticipos();
+    const appsFact = porFactura[facturaId] || [];
+
+    let cobrosHTML = '';
+    if ((cobros && cobros.length > 0) || appsFact.length > 0) {
+        cobrosHTML = '<h4>Cobros y anticipos aplicados</h4><ul>';
+        (cobros || []).forEach(c => {
+            cobrosHTML += `<li>${c.fecha} — ${c.moneda} ${parseFloat(c.monto).toFixed(2)} (${c.metodo})</li>`;
+        });
+        appsFact.forEach(a => {
+            cobrosHTML += `<li>Aplicación de anticipo — ${a.moneda} ${parseFloat(a.monto).toFixed(2)}</li>`;
+        });
+        cobrosHTML += '</ul>';
+    }
+
     if (cobros && cobros.length > 0) {
         cobrosHTML = '<h4>Cobros registrados</h4><ul>';
         cobros.forEach(c => {
