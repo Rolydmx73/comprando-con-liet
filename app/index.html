@@ -3419,14 +3419,39 @@ async function renderListaCobros() {
                 div.innerHTML = `
                     <strong>🔄 APLICACIÓN DE ANTICIPO — ${numeroFact} (${cliNombre})</strong>
                     <small>💵 ${a.moneda} ${parseFloat(a.monto).toFixed(2)} | <span style="color:#8e44ad;"><b>No suma doble a caja</b></span></small>
-                    <br><button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verFacturaDesdeCobro('${factId}')">👁️ Ver factura</button>
-                `;
+                    <br><button class="btn btn-primary" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="verFacturaDesdeCobro('${factId}')">👁️ Ver factura</button> `;
+                    <button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="revertirAplicacionAnticipo('${factId}', '${a.anticipo_id}')">↩️ Revertir</button>
+
+                
                 lista.appendChild(div);
             });
         });
     }
 
 }
+
+async function revertirAplicacionAnticipo(facturaId, anticipoId) {
+    if (!confirm('¿Revertir esta aplicación de anticipo? El saldo volverá a quedar disponible en el anticipo del cliente.')) return;
+    try {
+        const { data: msg, error } = await db.rpc('revertir_aplicacion_anticipo_seguro', {
+            p_factura_id: facturaId,
+            p_anticipo_id: anticipoId || null
+        });
+        if (error) {
+            alert('Error al revertir anticipo: ' + error.message);
+            return;
+        }
+        showToast(msg || 'Aplicación revertida');
+        if (typeof renderListaCobros === 'function') await renderListaCobros();
+        if (typeof cargarFacturas === 'function' && !document.getElementById('facturasScreen').classList.contains('hidden')) {
+            cargarFacturas();
+        }
+    } catch (err) {
+        console.error('Error revertiendo anticipo:', err);
+        alert('Error inesperado: ' + (err.message || String(err)));
+    }
+}
+
         function limpiarFiltrosCobros() {
             document.getElementById('filtroCobroTexto').value = '';
             document.getElementById('filtroCobroDesde').value = '';
