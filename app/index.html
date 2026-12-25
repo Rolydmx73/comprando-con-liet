@@ -3283,8 +3283,14 @@ async function aplicarAnticipo(facturaId, clienteId, saldoUSD) {
             console.log(resMsg);
         }
 
-        if (aplicados > 0) {
-            showToast('Anticipo aplicado correctamente');
+     if (aplicados > 0) {
+         if (typeof generarCxPConsignacion === 'function') {
+             await generarCxPConsignacion(facturaId);
+         }
+         showToast('Anticipo aplicado correctamente');
+     }
+
+
         }
         await cargarCobrosPendientes();
         if (!document.getElementById('facturasScreen').classList.contains('hidden')) cargarFacturas();
