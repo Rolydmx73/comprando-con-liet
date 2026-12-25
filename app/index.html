@@ -2612,23 +2612,74 @@ async function renderInventario() {
             renderFacturaDetalle(); cargarProductosFactura(); await cargarCombos();
         }
 
-        async function abrirFichaProducto(productoId) {
-            const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
-            const cont = document.getElementById('fichaProducto');
-            cont.innerHTML = `<div style="display:flex; gap:12px; align-items:flex-start;"><img src="${prod.imagen_url}" style="width:90px; height:115px; object-fit:cover; border-radius:8px;" onerror="this.src='https://via.placeholder.com/90x115?text=Sin+Imagen'"><div><h3 style="margin:0 0 5px 0;">${prod.nombre}</h3><p style="margin:2px 0; font-size:0.9em;">🔖 Código: <b>${prod.codigo || '—'}</b></p><p style="margin:2px 0; font-size:0.9em;">💰 Precio: <b>$${prod.precio_usd}</b> | Costo: <b>$${prod.costo_usd || 0}</b></p><p style="margin:2px 0; font-size:0.9em;">📦 Stock actual: <b>${prod.stock_actual || 0}</b> | 🏷️ ${prod.tipo_propiedad || 'propio'}</p></div></div><h4 style="margin-top:15px;">📊 Histórico de movimientos</h4><div id="kardexCont">Cargando...</div>`;
-            document.getElementById('modalProducto').classList.remove('hidden');
-            const { data: movs } = await db.from('movimientos_inventario').select('*').eq('producto_id', productoId).order('creado_en', { ascending: false }).limit(50);
-            const kc = document.getElementById('kardexCont');
-            if (!movs || movs.length === 0) { kc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin movimientos.</p>'; return; }
-            let html = `<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead><tbody>`;
-            movs.forEach(m => { const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES'); const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida'; html += `<tr><td>${fecha}</td><td>${m.tipo || '—'}</td><td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td><td style="font-size:0.8em;">${m.motivo || '—'}</td></tr>`; });
-            html += '</tbody></table>';
-            if (prod.tipo_propiedad === 'consignacion') {
-                const provNombre = proveedoresCache.find(p => p.id === prod.proveedor_id)?.nombre || '—';
-                html += `<p style="margin:8px 0;padding:8px;background:#e8f4fd;border-radius:6px;font-size:0.85em;">🔄 <b>Producto en consignación</b> — Proveedor: ${provNombre}</p>`;
-            }
-            kc.innerHTML = html;
+async function abrirFichaProducto(productoId) {
+    const prod = productosCache.find(p => p.id === productoId); if (!prod) return;
+    const cont = document.getElementById('fichaProducto');
+    cont.innerHTML = `<div style="display:flex; gap:12px; align-items:flex-start;"><img src="${prod.imagen_url}" style="width:90px; height:115px; object-fit:cover; border-radius:8px;" onerror="this.src='https://via.placeholder.com/90x115?text=Sin+Imagen'"><div><h3 style="margin:0 0 5px 0;">${prod.nombre}</h3><p style="margin:2px 0; font-size:0.9em;">🔖 Código: <b>${prod.codigo || '—'}</b></p><p style="margin:2px 0; font-size:0.9em;">💰 Precio: <b>$${prod.precio_usd}</b> | Costo: <b>$${prod.costo_usd || 0}</b></p><p style="margin:2px 0; font-size:0.9em;">📦 Stock actual: <b>${prod.stock_actual || 0}</b> | 🏷️ ${prod.tipo_propiedad || 'propio'}</p></div></div><h4 style="margin-top:15px;">📊 Histórico de movimientos</h4><div id="kardexCont">Cargando...</div><h4 style="margin-top:15px;">🏷️ Lotes (FIFO)</h4><div id="lotesCont">Cargando...</div>`;
+    document.getElementById('modalProducto').classList.remove('hidden');
+
+    // 1. Histórico de movimientos (Kardex)
+    const { data: movs } = await db.from('movimientos_inventario').select('*').eq('producto_id', productoId).order('creado_en', { ascending: false }).limit(50);
+    const kc = document.getElementById('kardexCont');
+    if (!movs || movs.length === 0) {
+        kc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin movimientos.</p>';
+    } else {
+        let html = `<table class="kardex-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Cant.</th><th>Motivo</th></tr></thead><tbody>`;
+        movs.forEach(m => {
+            const fecha = new Date(m.creado_en || m.fecha).toLocaleDateString('es-ES');
+            const clase = m.cantidad >= 0 ? 'badge-entrada' : 'badge-salida';
+            html += `<tr><td>${fecha}</td><td>${m.tipo || '—'}</td><td class="${clase}">${m.cantidad >= 0 ? '+' : ''}${m.cantidad}</td><td style="font-size:0.8em;">${m.motivo || '—'}</td></tr>`;
+        });
+        html += '</tbody></table>';
+        if (prod.tipo_propiedad === 'consignacion') {
+            const provNombre = proveedoresCache.find(p => p.id === prod.proveedor_id)?.nombre || '—';
+            html += `<p style="margin:8px 0;padding:8px;background:#e8f4fd;border-radius:6px;font-size:0.85em;">🔄 <b>Producto en consignación</b> — Proveedor: ${provNombre}</p>`;
         }
+        kc.innerHTML = html;
+    }
+
+    // 2. Lotes (orden FIFO: los más viejos arriba)
+    const lc = document.getElementById('lotesCont');
+    const { data: lotes, error: errLotes } = await db
+        .from('inventario_lotes')
+        .select('id, fecha_recepcion, costo_unitario, cantidad_recibida, cantidad_disponible, estado, compra_id')
+        .eq('producto_id', productoId)
+        .order('fecha_recepcion', { ascending: true })
+        .order('creado_en', { ascending: true });
+
+    if (errLotes) {
+        lc.innerHTML = `<p style="color:#e74c3c; font-size:0.9em;">Error cargando lotes: ${errLotes.message}</p>`;
+        return;
+    }
+    if (!lotes || lotes.length === 0) {
+        lc.innerHTML = '<p style="color:#999; font-size:0.9em;">Sin lotes registrados.</p>';
+        return;
+    }
+
+    const compraIds = [...new Set(lotes.map(l => l.compra_id).filter(Boolean))];
+    let compraNumMap = {};
+    if (compraIds.length > 0) {
+        const { data: comps } = await db.from('compras').select('id, numero').in('id', compraIds);
+        (comps || []).forEach(c => compraNumMap[c.id] = c.numero);
+    }
+
+    let lHtml = `<table class="kardex-table"><thead><tr><th>IR</th><th>Fecha</th><th>Costo</th><th>Rec.</th><th>Disp.</th><th>Estado</th></tr></thead><tbody>`;
+    lotes.forEach(l => {
+        const ir = l.compra_id ? (compraNumMap[l.compra_id] || '—') : '—';
+        const fecha = l.fecha_recepcion ? new Date(l.fecha_recepcion + 'T00:00:00').toLocaleDateString('es-ES') : '—';
+        const colorEstado = l.estado === 'activo' ? '#27ae60' : (l.estado === 'anulado' ? '#e74c3c' : '#888');
+        lHtml += `<tr>
+            <td style="font-size:0.8em;">${ir}</td>
+            <td>${fecha}</td>
+            <td>$${parseFloat(l.costo_unitario || 0).toFixed(2)}</td>
+            <td>${l.cantidad_recibida}</td>
+            <td><b>${l.cantidad_disponible}</b></td>
+            <td style="color:${colorEstado}; font-weight:bold;">${(l.estado || '—').toUpperCase()}</td>
+        </tr>`;
+    });
+    lHtml += '</tbody></table>';
+    lc.innerHTML = lHtml;
+}
         function cerrarModalProducto() { document.getElementById('modalProducto').classList.add('hidden'); }
         
         // FACTURAS HISTÓRICO
