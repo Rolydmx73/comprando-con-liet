@@ -1799,7 +1799,7 @@ body {
     <div id="reporteLentoCont" class="hidden">
         <div class="card" style="padding:10px;">
             <label>Rango sin venta (fecha de última factura):</label>
-            <select id="lentoRango">
+            <select id="lentoRango" onchange="renderReporteLento()">
                 <option value="todos">Todos los rangos</option>
                 <option value="0-30">0 – 30 días</option>
                 <option value="31-60">31 – 60 días</option>
@@ -7297,7 +7297,149 @@ function abrirTabReporte(btn, tab, titulo) {
     if (tab === 'er' && typeof renderReporteER === 'function') {
         renderReporteER();
     }
+    if (tab === 'lento' && typeof renderReporteLento === 'function') {
+    renderReporteLento();
+    }
+
 }
+async function renderReporteLento() {
+    const cont = document.getElementById('lentoResultado');
+    const filtro = (document.getElementById('lentoRango')?.value) || 'todos';
+    if (!cont) return;
+
+    cont.innerHTML = '<p style="text-align:center; margin:10px 0;">Cargando análisis de lento movimiento...</p>';
+
+    try {
+        // 1. Traer productos, proveedores, facturas válidas y su detalle
+        const [
+            { data: prods, error: errProds },
+            { data: provs },
+            { data: facturas, error: errFac },
+            { data: detalles, error: errDet }
+        ] = await Promise.all([
+            db.from('productos').select('*'),
+            db.from('proveedores').select('id, nombre'),
+            db.from('facturas').select('id, fecha, estado').neq('estado', 'anulada'),
+            db.from('factura_detalle').select('factura_id, producto_id, cantidad, costo_unitario')
+        ]);
+
+        if (errProds) throw errProds;
+        if (errFac) throw errFac;
+        if (errDet) throw errDet;
+
+        const provMap = {};
+        (provs || []).forEach(p => { provMap[p.id] = p.nombre; });
+
+        const facFechaMap = {};
+        (facturas || []).forEach(f => { facFechaMap[f.id] = f.fecha; });
+
+        // 2. Buscar la fecha de la ÚLTIMA factura para cada producto
+        const ultimaVentaMap = {};
+        const ultimoCostoMap = {};
+        (detalles || []).forEach(d => {
+            const fecha = facFechaMap[d.factura_id];
+            if (!fecha || !d.producto_id) return;
+            if (!ultimaVentaMap[d.producto_id] || fecha > ultimaVentaMap[d.producto_id]) {
+                ultimaVentaMap[d.producto_id] = fecha;
+                if (d.costo_unitario) ultimoCostoMap[d.producto_id] = parseFloat(d.costo_unitario) || 0;
+            }
+        });
+
+        const hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+
+        const rangos = {
+            '0-30': { label: '0–30 días', cant: 0, capital: 0, color: '#27ae60' },
+            '31-60': { label: '31–60 días', cant: 0, capital: 0, color: '#f39c12' },
+            '61-90': { label: '61–90 días', cant: 0, capital: 0, color: '#e67e22' },
+            '90+': { label: '+90 días / Sin venta', cant: 0, capital: 0, color: '#e74c3c' }
+        };
+
+        // 3. Clasificar cada producto con stock > 0
+        const filas = [];
+        (prods || []).forEach(p => {
+            const stock = parseFloat(p.stock ?? p.stock_actual ?? p.cantidad ?? p.existencia ?? 0);
+            if (stock <= 0) return; // Solo mercancía que sigue dormida en almacén
+
+            const costo = parseFloat(p.costo_unitario ?? p.costo_usd ?? p.costo ?? ultimoCostoMap[p.id] ?? 0);
+            const capital = stock * costo;
+            const ultimaFecha = ultimaVentaMap[p.id] || null;
+
+            let dias = null;
+            let rango = '90+';
+            if (ultimaFecha) {
+                const fDate = new Date(ultimaFecha + 'T00:00:00');
+                dias = Math.max(0, Math.floor((hoy - fDate) / (1000 * 60 * 60 * 24)));
+                if (dias <= 30) rango = '0-30';
+                else if (dias <= 60) rango = '31-60';
+                else if (dias <= 90) rango = '61-90';
+                else rango = '90+';
+            }
+
+            rangos[rango].cant += 1;
+            rangos[rango].capital += capital;
+
+            if (filtro === 'todos' || filtro === rango) {
+                filas.push({
+                    codigo: p.codigo || 's/c',
+                    nombre: p.nombre || '—',
+                    proveedor: provMap[p.proveedor_id] || '—',
+                    stock,
+                    capital,
+                    ultimaFecha,
+                    dias,
+                    rango
+                });
+            }
+        });
+
+        // Ordenar: primero los que nunca se han vendido, luego los de más días sin venta
+        filas.sort((a, b) => {
+            if (a.dias === null && b.dias !== null) return -1;
+            if (a.dias !== null && b.dias === null) return 1;
+            return (b.dias ?? 0) - (a.dias ?? 0);
+        });
+
+        // 4. Pintar resumen por edades
+        let html = `
+            <div class="totales-inv" style="margin-bottom:14px;">
+                ${Object.entries(rangos).map(([k, r]) => `
+                    <div>
+                        <span class="num" style="color:${r.color};">$${r.capital.toFixed(2)}</span>
+                        <span class="lbl">${r.label} (${r.cant} prod.)</span>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+
+        if (filas.length === 0) {
+            html += '<p style="text-align:center; opacity:0.75;">No hay productos con stock en este rango.</p>';
+        } else {
+            html += '<div style="overflow-x:auto;"><table class="kardex-table"><thead><tr><th>Código</th><th>Producto</th><th>Proveedor</th><th>Stock</th><th>Últ. Venta</th><th>Días</th><th>Capital USD</th></tr></thead><tbody>';
+            filas.forEach(f => {
+                const colorDia = rangos[f.rango].color;
+                html += `
+                    <tr>
+                        <td>${f.codigo}</td>
+                        <td>${f.nombre}</td>
+                        <td>${f.proveedor}</td>
+                        <td>${f.stock}</td>
+                        <td>${f.ultimaFecha || 'Sin ventas'}</td>
+                        <td style="font-weight:bold; color:${colorDia};">${f.dias !== null ? f.dias + ' d' : '—'}</td>
+                        <td>$${f.capital.toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table></div>';
+        }
+
+        cont.innerHTML = html;
+    } catch (err) {
+        console.error('Error en renderReporteLento:', err);
+        cont.innerHTML = `<p style="color:#e74c3c; margin:0;">Error cargando el reporte: ${err.message || err}</p>`;
+    }
+}
+
 
 
 function limpiarFiltrosCx() {
