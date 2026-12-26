@@ -4606,6 +4606,106 @@ async function cargarHistoricoPagos() {
     await renderListaPagos();
 }
 
+async function verDetallePagoProv(pagoId) {
+    try {
+        const p = (typeof pagosProveedorCache !== 'undefined' ? pagosProveedorCache : []).find(x => x.id === pagoId);
+        if (!p) {
+            alert('No se encontró la información de este pago.');
+            return;
+        }
+
+        let mensaje = `DETALLE DE PAGO A PROVEEDOR\n`;
+        mensaje += `Proveedor: ${p.proveedor_nombre || '-'}\n`;
+        mensaje += `Fecha: ${p.fecha || '-'}\n`;
+        mensaje += `Monto: ${p.moneda || 'USD'} ${parseFloat(p.monto || 0).toFixed(2)}\n`;
+        mensaje += `Método: ${p.metodo || '-'}\n`;
+        if (p.tasa_cambio) mensaje += `Tasa de cambio: ${p.tasa_cambio}\n`;
+        if (p.notas) mensaje += `Notas del pago: ${p.notas}\n`;
+
+        if (p.es_anticipado || !p.compra_id) {
+            mensaje += `\nTipo: ANTICIPO A PROVEEDOR\n(Este pago no está ligado a una sola compra específica.)`;
+            alert(mensaje);
+            return;
+        }
+
+        const { data: comp, error: errComp } = await db
+            .from('compras')
+            .select('id, numero, proveedor_nombre, fecha, total, moneda, estado, es_cxp_consignacion, notas')
+            .eq('id', p.compra_id)
+            .single();
+
+        if (errComp || !comp) {
+            mensaje += `\n(No se pudo cargar el detalle de la compra/CxP asociada.)`;
+            alert(mensaje);
+            return;
+        }
+
+        mensaje += `\n--- COMPROBANTE PAGADO ---\n`;
+        mensaje += `Número: ${comp.numero} (${comp.es_cxp_consignacion ? 'Consignación' : 'Compra'})\n`;
+        mensaje += `Fecha compra/CxP: ${comp.fecha || '-'}\n`;
+        mensaje += `Total: ${Number(comp.total || 0).toFixed(2)} ${comp.moneda || 'USD'} | Estado: ${comp.estado}\n`;
+        if (comp.notas) mensaje += `Notas CxP: ${comp.notas}\n`;
+        mensaje += `\n--- PRODUCTOS ---\n`;
+
+        if (comp.es_cxp_consignacion) {
+            const match = (comp.notas || '').match(/FAC-\d{4}-\d+/i);
+            const numFactura = match ? match[0] : null;
+            if (!numFactura) {
+                mensaje += 'No se encontró la factura origen en las notas.';
+            } else {
+                const { data: fact } = await db
+                    .from('facturas')
+                    .select('id, numero, cliente_nombre, fecha')
+                    .eq('numero', numFactura)
+                    .single();
+                if (!fact) {
+                    mensaje += `No se encontró la factura ${numFactura}.`;
+                } else {
+                    mensaje += `Factura origen: ${fact.numero} (${fact.cliente_nombre || '-'})\n`;
+                    const { data: items } = await db
+                        .from('factura_detalle')
+                        .select('cantidad, costo_unitario, productos(codigo, nombre)')
+                        .eq('factura_id', fact.id)
+                        .eq('es_consignacion', true);
+                    if (!items || items.length === 0) {
+                        mensaje += 'Sin productos en consignación en esa factura.';
+                    } else {
+                        for (const it of items) {
+                            const cod = it.productos?.codigo || '';
+                            const nom = it.productos?.nombre || 'Producto';
+                            const sub = (Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0);
+                            mensaje += `• ${cod ? cod + ' - ' : ''}${nom}\n`;
+                            mensaje += `  Cant: ${it.cantidad} | Costo unit: ${Number(it.costo_unitario || 0).toFixed(2)} | Subtotal: ${sub.toFixed(2)}\n`;
+                        }
+                    }
+                }
+            }
+        } else {
+            const { data: items } = await db
+                .from('compra_detalle')
+                .select('cantidad, costo_unitario, subtotal, productos(codigo, nombre)')
+                .eq('compra_id', comp.id);
+            if (!items || items.length === 0) {
+                mensaje += 'Sin líneas de detalle registradas.';
+            } else {
+                for (const it of items) {
+                    const cod = it.productos?.codigo || '';
+                    const nom = it.productos?.nombre || 'Producto';
+                    const sub = Number(it.subtotal ?? ((Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0)));
+                    mensaje += `• ${cod ? cod + ' - ' : ''}${nom}\n`;
+                    mensaje += `  Cant: ${it.cantidad} | Costo unit: ${Number(it.costo_unitario || 0).toFixed(2)} | Subtotal: ${sub.toFixed(2)}\n`;
+                }
+            }
+        }
+
+        alert(mensaje);
+    } catch (err) {
+        console.error('Error en verDetallePagoProv:', err);
+        alert('Error cargando detalle del pago: ' + (err.message || String(err)));
+    }
+}
+        
+
 async function renderListaPagos() {
     const lista = document.getElementById('pagosLista'); if (!lista) return;
     lista.innerHTML = 'Cargando...';
@@ -4658,10 +4758,11 @@ async function renderListaPagos() {
         const num = p.compra_id ? (comprasProvNumeroMap[p.compra_id] || '—') : null;
         const tipoLabel = p.es_anticipado ? '⏳ ANTICIPADO' : `🧾 ${num || 'Compra'}`;
         const div = document.createElement('div'); div.className = 'list-item';
-        div.innerHTML = `<strong>${tipoLabel} — ${p.proveedor_nombre || '—'}</strong><small>📅 ${p.fecha} | 💵 ${p.moneda} ${parseFloat(p.monto).toFixed(2)} (${p.metodo})</small>${p.notas ? `<br><small>📝 ${p.notas}</small>` : ''}<button class="btn btn-warning" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="editarPagoProv('${p.id}')">✏️ Editar</button><button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarPagoProv('${p.id}', '${p.compra_id || ''}')">🗑️ Eliminar</button>`;
+        div.innerHTML = `<strong>${tipoLabel} — ${p.proveedor_nombre || '—'}</strong><small>📅 ${p.fecha} | 💵 ${p.moneda} ${parseFloat(p.monto).toFixed(2)} (${p.metodo})</small>${p.notas ? `<br><small>📝 ${p.notas}</small>` : ''}<button class="btn" style="margin-top:8px;margin-right:4px;padding:6px 10px;font-size:0.8em;width:auto;background:#374151;color:#fff;" onclick="verDetallePagoProv('${p.id}')">👁️ Ver</button><button class="btn btn-warning" style="margin-top:8px;margin-right:4px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="editarPagoProv('${p.id}')">✏️ Editar</button><button class="btn btn-danger" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="eliminarPagoProv('${p.id}', '${p.compra_id || ''}')">🗑️ Eliminar</button>`;
         lista.appendChild(div);
     });
 }
+
 
 function limpiarFiltrosPagos() {
     document.getElementById('filtroPagoTexto').value = '';
