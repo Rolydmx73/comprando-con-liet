@@ -4947,36 +4947,59 @@ async function guardarRecepcion() {
         solicitudRecepcionPendiente = { id: crypto.randomUUID(), contenido };
     }
 
+    const rpcPayload = {
+        p_solicitud_id: solicitudRecepcionPendiente.id,
+        p_proveedor_id: proveedorId,
+        p_proveedor_nombre: proveedorNombre,
+        p_tipo_pago: tipoPago,
+        p_fecha: fecha,
+        p_moneda: moneda,
+        p_tasa_cambio: tasa,
+        p_notas: notas,
+        p_items: items
+    };
+
+    const limpiarYCerrarRecepcion = () => {
+        solicitudRecepcionPendiente = null;
+        recDetalleActual = [];
+        renderRecDetalle();
+        document.getElementById('modalRecepcion').classList.add('hidden');
+    };
+
+    const esErrorDeRed = (msg) => {
+        const t = (msg || '').toLowerCase();
+        return t.includes('fetch') || t.includes('network') || t.includes('failed');
+    };
+
+    // Si NO hay conexión, encolar directo sin esperar timeout
+    if (!navigator.onLine && typeof encolarOperacionOffline === 'function') {
+        encolarOperacionOffline('recepcion', rpcPayload);
+        limpiarYCerrarRecepcion();
+        showToast('Sin conexión: recepción (IR) guardada en cola offline');
+        return;
+    }
+
     guardandoRecepcion = true;
     const btnGuardar = document.querySelector('#modalRecepcion .btn-success');
     if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = '⏳ Guardando...'; }
 
     try {
-        const { data, error } = await db.rpc('guardar_recepcion_segura', {
-            p_solicitud_id: solicitudRecepcionPendiente.id,
-            p_proveedor_id: proveedorId,
-            p_proveedor_nombre: proveedorNombre,
-            p_tipo_pago: tipoPago,
-            p_fecha: fecha,
-            p_moneda: moneda,
-            p_tasa_cambio: tasa,
-            p_notas: notas,
-            p_items: items
-        });
+        const { data, error } = await db.rpc('guardar_recepcion_segura', rpcPayload);
 
         if (error) {
+            if (esErrorDeRed(error.message) && typeof encolarOperacionOffline === 'function') {
+                encolarOperacionOffline('recepcion', rpcPayload);
+                limpiarYCerrarRecepcion();
+                showToast('Corte de red: recepción (IR) guardada en cola offline');
+                return;
+            }
             console.error('Error recepción:', error);
             alert('Error al guardar la recepción: ' + error.message);
             return;
         }
 
-        solicitudRecepcionPendiente = null;
-
+        limpiarYCerrarRecepcion();
         showToast('Recepción guardada: ' + data.numero + (data.repetida ? ' (ya existía)' : ''));
-
-        recDetalleActual = [];
-        renderRecDetalle();
-        document.getElementById('modalRecepcion').classList.add('hidden');
 
         try { await cargarDatosIniciales(); } catch (e) { console.error('Error actualizando datos:', e); }
 
@@ -4985,12 +5008,19 @@ async function guardarRecepcion() {
         if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
     } catch (err) {
         console.error('Error general recepción:', err);
+        if (esErrorDeRed(err.message || String(err)) && typeof encolarOperacionOffline === 'function') {
+            encolarOperacionOffline('recepcion', rpcPayload);
+            limpiarYCerrarRecepcion();
+            showToast('Corte de red: recepción (IR) guardada en cola offline');
+            return;
+        }
         alert('Error inesperado: ' + (err.message || String(err)));
     } finally {
         guardandoRecepcion = false;
         if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.textContent = 'Guardar Recepción'; }
     }
 }
+
 
 // ===== HISTÓRICO DE RECEPCIONES (IR) =====
 async function cargarRecepciones() {
@@ -9615,6 +9645,17 @@ async function ejecutarItemOffline(item) {
         if (typeof cargarDatosIniciales === 'function') {
             try { await cargarDatosIniciales(); } catch (e) {}
         }
+        return;
+    }
+    if (item.tipo === 'recepcion') {
+        const { error } = await db.rpc('guardar_recepcion_segura', item.payload);
+        if (error) throw error;
+        if (typeof cargarDatosIniciales === 'function') {
+            try { await cargarDatosIniciales(); } catch (e) {}
+        }
+        if (document.getElementById('comprasScreen') && !document.getElementById('comprasScreen').classList.contains('hidden') && typeof cargarRecepciones === 'function') cargarRecepciones();
+        if (document.getElementById('inventarioScreen') && !document.getElementById('inventarioScreen').classList.contains('hidden') && typeof renderInventario === 'function') renderInventario();
+        if (document.getElementById('mayorScreen') && !document.getElementById('mayorScreen').classList.contains('hidden') && typeof renderMayor === 'function') renderMayor();
         return;
     }
 
