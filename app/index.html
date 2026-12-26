@@ -7261,16 +7261,278 @@ function abrirTabCx(btn, modo, titulo) {
             hasta.value = new Date().toISOString().split('T')[0];
         }
         if (typeof renderReporteCx === 'function') renderReporteCx();
+
     } else {
         if (cxCont) cxCont.classList.add('hidden');
         if (phCont) phCont.classList.remove('hidden');
-        if (phTxt) {
-            phTxt.textContent = modo === 'resumen'
-                ? 'Extracto / Resumen de Cartera: vista lista para conectar.'
-                : 'Cuentas Vencidas Hoy: vista lista para conectar.';
+        if (modo === 'resumen' && typeof renderExtractoCartera === 'function') {
+            renderExtractoCartera();
+        } else if (modo === 'vencidas' && typeof renderCuentasVencidas === 'function') {
+            renderCuentasVencidas();
         }
     }
+
 }
+async function _getTasaActualCartera() {
+    let tasa = (typeof getTasaCambio === 'function') ? getTasaCambio() : 1;
+    try {
+        const { data: tasas } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
+        if (tasas && tasas[0]) tasa = parseFloat(tasas[0].tasa_usd_cup) || tasa;
+    } catch (e) {}
+    return tasa || 1;
+}
+
+function _montoAUSD(registro, tasaActual) {
+    const monto = parseFloat(registro.total ?? registro.monto ?? 0);
+    if (registro.moneda === 'CUP') {
+        const tc = parseFloat(registro.tasa_cambio || tasaActual) || 1;
+        return monto / tc;
+    }
+    return monto;
+}
+
+// ===== 1. EXTRACTO / RESUMEN DE CARTERA =====
+async function renderExtractoCartera() {
+    const cont = document.getElementById('cxcPlaceholderCont');
+    if (!cont) return;
+
+    cont.innerHTML = '<div class="card" style="padding:12px; text-align:center;">Calculando extracto y saldos netos...</div>';
+
+    try {
+        const tasaActual = await _getTasaActualCartera();
+
+        const [
+            { data: facturas, error: errFac },
+            { data: cobros, error: errCob },
+            { data: pagos, error: errPag },
+            { data: provs }
+        ] = await Promise.all([
+            db.from('facturas').select('*').neq('estado', 'anulada'),
+            db.from('cobros').select('*'),
+            db.from('pagos_proveedor').select('*'),
+            db.from('proveedores').select('id, nombre')
+        ]);
+
+        if (errFac) throw errFac;
+        if (errCob) throw errCob;
+        if (errPag) throw errPag;
+
+        const provMap = {};
+        (provs || []).forEach(p => { provMap[p.id] = p.nombre; });
+
+        // --- Clientes (CxC) ---
+        const clientes = {};
+        (facturas || []).forEach(f => {
+            const nombre = f.cliente_nombre || 'Cliente s/n';
+            if (!clientes[nombre]) clientes[nombre] = { facturado: 0, cobrado: 0, anticipos: 0 };
+            clientes[nombre].facturado += _montoAUSD(f, tasaActual);
+        });
+
+        (cobros || []).forEach(c => {
+            const nombre = c.cliente_nombre || 'Cliente s/n';
+            if (!clientes[nombre]) clientes[nombre] = { facturado: 0, cobrado: 0, anticipos: 0 };
+            const usd = _montoAUSD(c, tasaActual);
+            if (c.es_anticipado) clientes[nombre].anticipos += usd;
+            clientes[nombre].cobrado += usd;
+        });
+
+        let totalPorCobrar = 0;
+        let totalAnticiposCli = 0;
+        const listaClientes = Object.entries(clientes).map(([nombre, d]) => {
+            const saldo = d.facturado - d.cobrado;
+            if (saldo > 0.01) totalPorCobrar += saldo;
+            totalAnticiposCli += d.anticipos;
+            return { nombre, ...d, saldo };
+        }).filter(x => Math.abs(x.saldo) > 0.01 || x.facturado > 0 || x.cobrado > 0)
+          .sort((a, b) => b.saldo - a.saldo);
+
+        // --- Proveedores (CxP) basado en pagos registrados ---
+        const proveedores = {};
+        (pagos || []).forEach(p => {
+            const nombre = p.proveedor_nombre || provMap[p.proveedor_id] || 'Proveedor s/n';
+            if (!proveedores[nombre]) proveedores[nombre] = { pagado: 0, anticipos: 0 };
+            const usd = _montoAUSD(p, tasaActual);
+            proveedores[nombre].pagado += usd;
+            if (p.es_anticipado) proveedores[nombre].anticipos += usd;
+        });
+
+        let totalPagadoProv = 0;
+        let totalAnticiposProv = 0;
+        const listaProv = Object.entries(proveedores).map(([nombre, d]) => {
+            totalPagadoProv += d.pagado;
+            totalAnticiposProv += d.anticipos;
+            return { nombre, ...d };
+        }).sort((a, b) => b.pagado - a.pagado);
+
+        cont.innerHTML = `
+            <div class="card" style="padding:12px;">
+                <div class="totales-inv">
+                    <div>
+                        <span class="num" style="color:${totalPorCobrar > 0 ? '#e74c3c' : '#27ae60'};">$${totalPorCobrar.toFixed(2)}</span>
+                        <span class="lbl">Saldo neto por cobrar</span>
+                    </div>
+                    <div>
+                        <span class="num">$${totalAnticiposCli.toFixed(2)}</span>
+                        <span class="lbl">Anticipos de clientes</span>
+                    </div>
+                    <div>
+                        <span class="num">$${totalPagadoProv.toFixed(2)}</span>
+                        <span class="lbl">Pagado a proveedores</span>
+                    </div>
+                    <div>
+                        <span class="num">$${totalAnticiposProv.toFixed(2)}</span>
+                        <span class="lbl">Anticipos a prov.</span>
+                    </div>
+                </div>
+
+                <h4 style="margin:14px 0 6px;">📥 Resumen por cliente (CxC)</h4>
+                ${listaClientes.length === 0 ? '<p style="opacity:0.75;">Sin movimientos de clientes.</p>' : `
+                    <div style="overflow-x:auto;">
+                        <table class="kardex-table">
+                            <thead><tr><th>Cliente</th><th>Facturado</th><th>Cobrado</th><th>Saldo</th></tr></thead>
+                            <tbody>
+                                ${listaClientes.map(x => `
+                                    <tr>
+                                        <td>${x.nombre}</td>
+                                        <td>$${x.facturado.toFixed(2)}</td>
+                                        <td>$${x.cobrado.toFixed(2)}</td>
+                                        <td style="font-weight:bold; color:${x.saldo > 0.01 ? '#e74c3c' : (x.saldo < -0.01 ? '#2980b9' : '#27ae60')};">
+                                            $${x.saldo.toFixed(2)}
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `}
+
+                <h4 style="margin:14px 0 6px;">📤 Pagos acumulados por proveedor</h4>
+                ${listaProv.length === 0 ? '<p style="opacity:0.75;">Sin pagos a proveedores registrados.</p>' : `
+                    <div style="overflow-x:auto;">
+                        <table class="kardex-table">
+                            <thead><tr><th>Proveedor</th><th>Pagado</th><th>Anticipos</th></tr></thead>
+                            <tbody>
+                                ${listaProv.map(x => `
+                                    <tr>
+                                        <td>${x.nombre}</td>
+                                        <td>$${x.pagado.toFixed(2)}</td>
+                                        <td>$${x.anticipos.toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `}
+            </div>
+        `;
+    } catch (err) {
+        console.error('Error en renderExtractoCartera:', err);
+        cont.innerHTML = `<div class="card" style="padding:12px; color:#e74c3c;">Error cargando extracto: ${err.message || err}</div>`;
+    }
+}
+
+// ===== 2. CUENTAS VENCIDAS HOY =====
+async function renderCuentasVencidas() {
+    const cont = document.getElementById('cxcPlaceholderCont');
+    if (!cont) return;
+
+    cont.innerHTML = '<div class="card" style="padding:12px; text-align:center;">Buscando cuentas vencidas...</div>';
+
+    try {
+        const tasaActual = await _getTasaActualCartera();
+        const hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+
+        const [
+            { data: facturas, error: errFac },
+            { data: cobros, error: errCob }
+        ] = await Promise.all([
+            db.from('facturas').select('*').neq('estado', 'anulada'),
+            db.from('cobros').select('*')
+        ]);
+
+        if (errFac) throw errFac;
+        if (errCob) throw errCob;
+
+        // Sumar cobros vinculados por factura_id
+        const cobradoPorFac = {};
+        (cobros || []).forEach(c => {
+            if (!c.factura_id) return;
+            cobradoPorFac[c.factura_id] = (cobradoPorFac[c.factura_id] || 0) + _montoAUSD(c, tasaActual);
+        });
+
+        const vencidas = [];
+        let totalVencido = 0;
+
+        (facturas || []).forEach(f => {
+            const totalUSD = _montoAUSD(f, tasaActual);
+            const pagadoUSD = cobradoPorFac[f.id] || 0;
+            const saldo = totalUSD - pagadoUSD;
+            if (saldo <= 0.01) return;
+
+            const fechaBaseStr = f.fecha_vencimiento || f.fecha;
+            if (!fechaBaseStr) return;
+            const fechaBase = new Date(fechaBaseStr + 'T00:00:00');
+            const dias = Math.floor((hoy - fechaBase) / (1000 * 60 * 60 * 24));
+
+            // Si tiene fecha_vencimiento, vence cuando dias > 0; si no, usamos 30 días desde emisión
+            const estaVencida = f.fecha_vencimiento ? (dias > 0) : (dias > 30);
+            if (estaVencida) {
+                totalVencido += saldo;
+                vencidas.push({
+                    numero: f.numero || 's/n',
+                    cliente: f.cliente_nombre || 'Cliente s/n',
+                    fecha: f.fecha,
+                    venc: f.fecha_vencimiento || `${f.fecha} (+30d)`,
+                    dias: f.fecha_vencimiento ? dias : (dias - 30),
+                    saldo
+                });
+            }
+        });
+
+        vencidas.sort((a, b) => b.dias - a.dias);
+
+        cont.innerHTML = `
+            <div class="card" style="padding:12px;">
+                <div class="totales-inv" style="margin-bottom:12px;">
+                    <div>
+                        <span class="num" style="color:${totalVencido > 0 ? '#e74c3c' : '#27ae60'};">$${totalVencido.toFixed(2)}</span>
+                        <span class="lbl">Total vencido (CxC)</span>
+                    </div>
+                    <div>
+                        <span class="num">${vencidas.length}</span>
+                        <span class="lbl">Facturas vencidas</span>
+                    </div>
+                </div>
+
+                ${vencidas.length === 0
+                    ? '<p style="text-align:center; color:#27ae60; font-weight:bold; margin:10px 0;">¡Excelente! No tienes facturas vencidas hoy.</p>'
+                    : `
+                    <div style="overflow-x:auto;">
+                        <table class="kardex-table">
+                            <thead><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th>Días venc.</th><th>Saldo USD</th></tr></thead>
+                            <tbody>
+                                ${vencidas.map(v => `
+                                    <tr>
+                                        <td>${v.numero}</td>
+                                        <td>${v.cliente}</td>
+                                        <td>${v.fecha}</td>
+                                        <td style="font-weight:bold; color:#e74c3c;">${v.dias} d</td>
+                                        <td style="font-weight:bold;">$${v.saldo.toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `}
+            </div>
+        `;
+    } catch (err) {
+        console.error('Error en renderCuentasVencidas:', err);
+        cont.innerHTML = `<div class="card" style="padding:12px; color:#e74c3c;">Error cargando cuentas vencidas: ${err.message || err}</div>`;
+    }
+}
+
 
 function abrirTabReporte(btn, tab, titulo) {
     document.querySelectorAll('#reportesTabs button').forEach(b => b.classList.remove('btn-tab-activa'));
