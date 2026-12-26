@@ -7075,23 +7075,23 @@ function mostrarReporteER() {
 function mostrarReporteCx() {
     const cxCont = document.getElementById('reporteCxCont');
     const erCont = document.getElementById('reporteERCont');
+    const areaCxc = document.getElementById('areaCxcScreen');
 
     if (erCont) erCont.classList.add('hidden');
-    if (!cxCont) {
-        alert('No se encontró la sección reporteCxCont en index.html');
-        return;
+    if (areaCxc) areaCxc.classList.add('hidden');
+
+    if (cxCont) {
+        // Mostrar cualquier contenedor padre directo que pueda estar oculto
+        let padre = cxCont.parentElement;
+        while (padre && padre !== document.body) {
+            if (padre.classList && padre.classList.contains('hidden')) {
+                padre.classList.remove('hidden');
+            }
+            padre = padre.parentElement;
+        }
+        cxCont.classList.remove('hidden');
     }
 
-    // Buscar la pantalla padre que contiene a reporteCxCont y mostrarla
-    const pantallaPadre = cxCont.closest('[id$="Screen"]');
-    if (pantallaPadre) {
-        document.querySelectorAll('[id$="Screen"]').forEach(el => el.classList.add('hidden'));
-        pantallaPadre.classList.remove('hidden');
-    }
-
-    cxCont.classList.remove('hidden');
-
-    // Inicializar fechas si están vacías
     const desde = document.getElementById('cxDesde');
     const hasta = document.getElementById('cxHasta');
     if (desde && !desde.value) {
@@ -7102,11 +7102,9 @@ function mostrarReporteCx() {
     if (hasta && !hasta.value) {
         hasta.value = new Date().toISOString().split('T')[0];
     }
-
-    if (typeof renderReporteCx === 'function') {
-        renderReporteCx();
-    }
+    if (typeof renderReporteCx === 'function') renderReporteCx();
 }
+
 
 
 function limpiarFiltrosCx() {
