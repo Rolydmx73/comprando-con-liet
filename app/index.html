@@ -7980,12 +7980,13 @@ lista.forEach(a => {
         ${a.notas ? `<br><small>📝 ${a.notas}</small>` : ''}
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
             ${!a.aplicado ? `<button class="btn btn-success" style="padding:6px 10px;font-size:0.8em;width:auto;" onclick="aplicarAnticipoDesdePantalla('${a.origen}', '${a.id}', '${a.origen === 'cliente' ? a.cliente_id : a.proveedor_id}', ${a.montoUSD})">💰 Aplicar</button>` : ''}
-            ${a.origen === 'proveedor' ? `<button class="btn btn-primary" style="padding:6px 10px;font-size:0.8em;width:auto;" onclick="verExtractoAnticipoProveedor('${a.id}', this)">📋 Ver extracto</button>` : ''}
+            <button class="btn btn-primary" style="padding:6px 10px;font-size:0.8em;width:auto;" onclick="${a.origen === 'proveedor' ? `verExtractoAnticipoProveedor('${a.id}', this)` : `verExtractoAnticipoCliente('${a.id}', this)`}">📋 Ver extracto</button>
         </div>
         <div id="extracto-ant-${a.id}" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,0.03);font-size:0.85em;"></div>
     `;
     cont.appendChild(div);
 });
+
 
 }
 
