@@ -1818,11 +1818,11 @@ body {
             <div class="row-2">
                 <div>
                     <label>Desde:</label>
-                    <input type="date" id="repVentasDesde">
+                    <input type="date" id="repVentasDesde" onchange="renderReporteVentas()">
                 </div>
                 <div>
                     <label>Hasta:</label>
-                    <input type="date" id="repVentasHasta">
+                    <input type="date" id="repVentasHasta" onchange="renderReporteVentas()">
                 </div>
             </div>
         </div>
@@ -7303,6 +7303,10 @@ function abrirTabReporte(btn, tab, titulo) {
     if (tab === 'rotacion' && typeof renderReporteRotacion === 'function') {
     renderReporteRotacion();
     }
+    if (tab === 'ventas' && typeof renderReporteVentas === 'function') {
+    renderReporteVentas();
+}
+
 
 }
 async function renderReporteLento() {
@@ -7607,6 +7611,213 @@ async function renderReporteRotacion() {
         cont.innerHTML = html;
     } catch (err) {
         console.error('Error en renderReporteRotacion:', err);
+        cont.innerHTML = `<p style="color:#e74c3c; margin:0;">Error cargando el reporte: ${err.message || err}</p>`;
+    }
+}
+function setRangoVentasMesActual() {
+    const hoy = new Date();
+    const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    const dEl = document.getElementById('repVentasDesde');
+    const hEl = document.getElementById('repVentasHasta');
+    if (dEl) dEl.value = primerDia.toISOString().split('T')[0];
+    if (hEl) hEl.value = hoy.toISOString().split('T')[0];
+    renderReporteVentas();
+}
+
+async function renderReporteVentas() {
+    const cont = document.getElementById('repVentasResultado');
+    const dEl = document.getElementById('repVentasDesde');
+    const hEl = document.getElementById('repVentasHasta');
+    if (!cont || !dEl || !hEl) return;
+
+    // Si las fechas están vacías al abrir por primera vez, poner el mes actual
+    if (!dEl.value || !hEl.value) {
+        const hoy = new Date();
+        if (!dEl.value) dEl.value = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().split('T')[0];
+        if (!hEl.value) hEl.value = hoy.toISOString().split('T')[0];
+    }
+
+    const desde = dEl.value;
+    const hasta = hEl.value;
+
+    if (desde > hasta) {
+        cont.innerHTML = '<p style="color:#e74c3c; margin:0;">La fecha "Desde" no puede ser mayor que "Hasta".</p>';
+        return;
+    }
+
+    cont.innerHTML = '<p style="text-align:center; margin:10px 0;">Analizando comportamiento de ventas...</p>';
+
+    try {
+        // Calcular el rango del período inmediatamente anterior (misma cantidad de días)
+        const dDate = new Date(desde + 'T00:00:00');
+        const hDate = new Date(hasta + 'T00:00:00');
+        const diasRango = Math.max(1, Math.round((hDate - dDate) / (1000 * 60 * 60 * 24)) + 1);
+
+        const prevHastaDate = new Date(dDate);
+        prevHastaDate.setDate(prevHastaDate.getDate() - 1);
+        const prevDesdeDate = new Date(prevHastaDate);
+        prevDesdeDate.setDate(prevDesdeDate.getDate() - (diasRango - 1));
+
+        const prevDesde = prevDesdeDate.toISOString().split('T')[0];
+        const prevHasta = prevHastaDate.toISOString().split('T')[0];
+
+        // Tasa de cambio de respaldo
+        let tasaActual = (typeof getTasaCambio === 'function') ? getTasaCambio() : 1;
+        const { data: tasas } = await db.from('tasas_cambio').select('*').order('fecha', { ascending: false }).limit(1);
+        if (tasas && tasas[0]) tasaActual = parseFloat(tasas[0].tasa_usd_cup) || tasaActual;
+
+        const [
+            { data: facActuales, error: errAct },
+            { data: facPrevias, error: errPrev }
+        ] = await Promise.all([
+            db.from('facturas').select('id, fecha, total, moneda, tasa_cambio, estado').gte('fecha', desde).lte('fecha', hasta).neq('estado', 'anulada'),
+            db.from('facturas').select('id, fecha, total, moneda, tasa_cambio, estado').gte('fecha', prevDesde).lte('fecha', prevHasta).neq('estado', 'anulada')
+        ]);
+
+        if (errAct) throw errAct;
+        if (errPrev) throw errPrev;
+
+        const aUSD = (f) => {
+            const monto = parseFloat(f.total || 0);
+            if (f.moneda === 'CUP') {
+                const tc = parseFloat(f.tasa_cambio || tasaActual) || 1;
+                return monto / tc;
+            }
+            return monto;
+        };
+
+        let totalActUSD = 0;
+        const porDia = {};
+        (facActuales || []).forEach(f => {
+            const v = aUSD(f);
+            totalActUSD += v;
+            porDia[f.fecha] = (porDia[f.fecha] || 0) + v;
+        });
+
+        let totalPrevUSD = 0;
+        (facPrevias || []).forEach(f => {
+            totalPrevUSD += aUSD(f);
+        });
+
+        const cantFacAct = (facActuales || []).length;
+        const ticketProm = cantFacAct > 0 ? totalActUSD / cantFacAct : 0;
+        const difUSD = totalActUSD - totalPrevUSD;
+        const difPct = totalPrevUSD > 0 ? ((difUSD / totalPrevUSD) * 100) : null;
+
+        let variacionHtml = '—';
+        if (difPct !== null) {
+            const colorVar = difPct >= 0 ? '#27ae60' : '#e74c3c';
+            const signo = difPct >= 0 ? '+' : '';
+            variacionHtml = `<span style="color:${colorVar}; font-weight:bold;">${signo}${difPct.toFixed(1)}%</span>`;
+        } else if (totalActUSD > 0) {
+            variacionHtml = '<span style="color:#27ae60; font-weight:bold;">Nuevo</span>';
+        }
+
+        // Top 5 productos del período actual
+        let topHtml = '';
+        const facIds = (facActuales || []).map(f => f.id);
+        if (facIds.length > 0) {
+            const { data: detalles } = await db
+                .from('factura_detalle')
+                .select('producto_id, cantidad, precio_unitario, costo_unitario')
+                .in('factura_id', facIds);
+
+            const porProd = {};
+            (detalles || []).forEach(d => {
+                if (!d.producto_id) return;
+                const cant = parseFloat(d.cantidad || 0);
+                const venta = parseFloat(d.precio_unitario || 0) * cant;
+                if (!porProd[d.producto_id]) porProd[d.producto_id] = { cant: 0, venta: 0 };
+                porProd[d.producto_id].cant += cant;
+                porProd[d.producto_id].venta += venta;
+            });
+
+            const prodIds = Object.keys(porProd);
+            if (prodIds.length > 0) {
+                const { data: prods } = await db.from('productos').select('id, codigo, nombre').in('id', prodIds);
+                const prodMap = {};
+                (prods || []).forEach(p => { prodMap[p.id] = p; });
+
+                const topLista = prodIds
+                    .map(id => ({ ...porProd[id], prod: prodMap[id] || {} }))
+                    .sort((a, b) => b.venta - a.venta)
+                    .slice(0, 5);
+
+                topHtml = `
+                    <h4 style="margin:14px 0 6px;">🏆 Top 5 productos más vendidos</h4>
+                    <div style="overflow-x:auto;">
+                        <table class="kardex-table">
+                            <thead><tr><th>Código</th><th>Producto</th><th>Cant.</th><th>Venta est.</th></tr></thead>
+                            <tbody>
+                                ${topLista.map(x => `
+                                    <tr>
+                                        <td>${x.prod.codigo || 's/c'}</td>
+                                        <td>${x.prod.nombre || '—'}</td>
+                                        <td>${x.cant}</td>
+                                        <td>$${x.venta.toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            }
+        }
+
+        // Mini gráfico de barras por día
+        const diasOrdenados = Object.keys(porDia).sort();
+        const maxDia = Math.max(1, ...Object.values(porDia));
+        let barrasHtml = '';
+        if (diasOrdenados.length > 0) {
+            barrasHtml = `
+                <h4 style="margin:14px 0 6px;">📅 Ventas por día</h4>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    ${diasOrdenados.map(dia => {
+                        const val = porDia[dia];
+                        const pct = Math.max(3, Math.round((val / maxDia) * 100));
+                        return `
+                            <div style="display:flex; align-items:center; gap:8px; font-size:0.85em;">
+                                <span style="width:78px; flex-shrink:0;">${dia.slice(5)}</span>
+                                <div style="flex:1; background:var(--piedra, #eee); border-radius:6px; overflow:hidden; height:14px;">
+                                    <div style="width:${pct}%; height:100%; background:linear-gradient(90deg, var(--coral, #d97a5c), var(--coral-oscuro, #8f4f3c));"></div>
+                                </div>
+                                <span style="width:68px; text-align:right; font-weight:bold;">$${val.toFixed(2)}</span>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        } else {
+            barrasHtml = '<p style="text-align:center; opacity:0.75; margin-top:12px;">No hay facturas registradas en este período.</p>';
+        }
+
+        cont.innerHTML = `
+            <div class="totales-inv">
+                <div>
+                    <span class="num">$${totalActUSD.toFixed(2)}</span>
+                    <span class="lbl">Ventas (${diasRango}d)</span>
+                </div>
+                <div>
+                    <span class="num">${cantFacAct}</span>
+                    <span class="lbl">Facturas</span>
+                </div>
+                <div>
+                    <span class="num">$${ticketProm.toFixed(2)}</span>
+                    <span class="lbl">Ticket promedio</span>
+                </div>
+                <div>
+                    <span class="num">${variacionHtml}</span>
+                    <span class="lbl">vs. período ant. ($${totalPrevUSD.toFixed(2)})</span>
+                </div>
+            </div>
+            <p style="font-size:0.8em; opacity:0.75; margin:8px 0 0;">
+                Comparando <strong>${desde} → ${hasta}</strong> contra <strong>${prevDesde} → ${prevHasta}</strong>.
+            </p>
+            ${barrasHtml}
+            ${topHtml}
+        `;
+    } catch (err) {
+        console.error('Error en renderReporteVentas:', err);
         cont.innerHTML = `<p style="color:#e74c3c; margin:0;">Error cargando el reporte: ${err.message || err}</p>`;
     }
 }
