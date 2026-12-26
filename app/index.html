@@ -58,7 +58,19 @@
     gap: 8px;
 }
 
-
+#cxcSubtitulo, #reportesSubtitulo {
+    background: var(--piedra);
+    color: var(--texto);
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-weight: bold;
+    font-size: 0.95em;
+    margin-bottom: 12px;
+    border-left: 4px solid var(--coral);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
       
         .back-btn {
             background: none;
@@ -1266,12 +1278,67 @@ body {
 
 <!-- ÁREA: CXC / CXP -->
 <div id="areaCxcScreen" class="hidden">
-    <h3>⚖️ CXC / CXP</h3>
-    <button class="btn btn-secondary" onclick="goBack()">← Volver al menú</button>
-    <div class="card" style="padding:10px;">
-        <button class="btn btn-primary" onclick="mostrarReporteCx()">📊 Reporte de CxC/CxP con edades</button>
+    <h3>⚖️ CxC / CxP</h3>
+    <div id="cxcTabs" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:15px;">
+        <button class="btn btn-primary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabCx(this, 'cxc', '📥 Edades de Cuentas por Cobrar (CxC)')">📥 Edades CxC</button>
+        <button class="btn btn-warning" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabCx(this, 'cxp', '📤 Edades de Cuentas por Pagar (CxP)')">📤 Edades CxP</button>
+        <button class="btn btn-secondary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabCx(this, 'resumen', '📑 Extracto / Resumen de Cartera')">📑 Extracto / Resumen</button>
+        <button class="btn btn-danger" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabCx(this, 'vencidas', '⚠️ Cuentas Vencidas Hoy')">⚠️ Vencidas hoy</button>
+    </div>
+
+    <div id="cxcSubtitulo" class="hidden"></div>
+
+    <div id="reporteCxCont" class="hidden">
+        <div class="card" style="padding:10px;">
+            <div class="row-2">
+                <div>
+                    <label>Tipo:</label>
+                    <select id="cxTipo" onchange="renderReporteCx()">
+                        <option value="cxc">CxC (por cobrar)</option>
+                        <option value="cxp">CxP (por pagar)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Cliente/Proveedor:</label>
+                    <div style="position:relative;">
+                        <input type="text" id="cxFiltroInput" placeholder="🔍 Escribe para buscar..." oninput="filtrarCxFiltro()" onfocus="mostrarCxFiltro()" autocomplete="off">
+                        <input type="hidden" id="cxFiltroId" value="todos">
+                        <div id="cxFiltroLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="row-2">
+                <div>
+                    <label>Desde:</label>
+                    <input type="date" id="cxDesde" onchange="renderReporteCx()">
+                </div>
+                <div>
+                    <label>Hasta:</label>
+                    <input type="date" id="cxHasta" onchange="renderReporteCx()">
+                </div>
+            </div>
+            <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosCx()">🗑️ Limpiar filtros</button>
+        </div>
+
+        <h4 id="cxTitulo">💰 Cuentas por Cobrar (CxC)</h4>
+        <div class="totales-inv" id="cxTotales"></div>
+
+        <div class="card" style="padding:10px; margin-top:10px;">
+            <h4 style="margin-top:0;">📊 Edades de las cuentas</h4>
+            <div class="totales-inv" id="cxEdades"></div>
+        </div>
+
+        <button class="btn btn-secondary" style="margin-top:10px;" onclick="toggleDetalleCx()">🔎 Ver detalle</button>
+        <div id="cxDetalle" class="hidden" style="margin-top:10px;"></div>
+    </div>
+
+    <div id="cxcPlaceholderCont" class="hidden">
+        <div class="card" style="padding:15px; text-align:center;">
+            <p id="cxcPlaceholderTexto" style="margin:0;">Vista lista para conectar.</p>
+        </div>
     </div>
 </div>
+
 
 <!-- ÁREA: CONSIGNACIÓN -->
 <div id="areaConsignacionScreen" class="hidden">
@@ -1660,11 +1727,16 @@ body {
 
 <div id="reportesScreen" class="hidden">
     <h3>📊 Reportes</h3>
-    <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
-        <button class="btn btn-primary" style="flex:1; margin:0;" onclick="mostrarReporteER()">📈 Estado de Resultados / Flujo</button>
-        <button class="btn btn-warning" style="flex:1; margin:0;" onclick="mostrarReporteCx()">💰 CxC y CxP</button>
+    <div id="reportesTabs" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:15px;">
+        <button class="btn btn-primary btn-tab-activa" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabReporte(this, 'er', '📈 Financieros: Estado de Resultados / Flujo')">📈 Financieros</button>
+        <button class="btn btn-secondary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabReporte(this, 'rotacion', '🔄 Ciclo de Rotación de Inventario')">🔄 Rotación de Inventario</button>
+        <button class="btn btn-warning" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabReporte(this, 'lento', '🐢 Lento Movimiento por Edades')">🐢 Lento Movimiento</button>
+        <button class="btn btn-success" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirTabReporte(this, 'ventas', '🛍️ Comportamiento de Ventas por Período')">🛍️ Ventas por Período</button>
     </div>
 
+    <div id="reportesSubtitulo" class="hidden"></div>
+
+    <!-- 1. FINANCIEROS (ER / FLUJO) -->
     <div id="reporteERCont">
         <div class="card" style="padding:10px;">
             <div class="row-2">
@@ -1704,50 +1776,68 @@ body {
 
         <div id="repGraficos" style="margin-top:15px;"></div>
         <button class="btn btn-success" style="margin-top:10px;" onclick="exportarReporteCSV()">📥 Exportar CSV</button>
-       </div> 
-        <div id="reporteCxCont" class="hidden">
-    <div class="card" style="padding:10px;">
-        <div class="row-2">
-            <div>
-                <label>Tipo:</label>
-                <select id="cxTipo" onchange="renderReporteCx()">
-                    <option value="cxc">CxC (por cobrar)</option>
-                    <option value="cxp">CxP (por pagar)</option>
-                </select>
-            </div>
-            <div>
-                <label>Cliente/Proveedor:</label>
-                <div style="position:relative;">
-                    <input type="text" id="cxFiltroInput" placeholder="🔍 Escribe para buscar..." oninput="filtrarCxFiltro()" onfocus="mostrarCxFiltro()" autocomplete="off">
-                    <input type="hidden" id="cxFiltroId" value="todos">
-                    <div id="cxFiltroLista" class="list-item" style="position:absolute; top:100%; left:0; right:0; z-index:1000; max-height:200px; overflow-y:auto; display:none; padding:0; margin:0; background:white; border:1px solid #ccc; border-radius:6px;"></div>
+    </div>
+
+    <!-- 2. ROTACIÓN DE INVENTARIO -->
+    <div id="reporteRotacionCont" class="hidden">
+        <div class="card" style="padding:10px;">
+            <div class="row-2">
+                <div>
+                    <label>Vista:</label>
+                    <select id="rotModo">
+                        <option value="general">General</option>
+                        <option value="detallado">Detallado por producto</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Período (días):</label>
+                    <select id="rotPeriodo">
+                        <option value="30">Últimos 30 días</option>
+                        <option value="60">Últimos 60 días</option>
+                        <option value="90" selected>Últimos 90 días</option>
+                    </select>
                 </div>
             </div>
         </div>
-        <div class="row-2">
-            <div>
-                <label>Desde:</label>
-                <input type="date" id="cxDesde" onchange="renderReporteCx()">
-            </div>
-            <div>
-                <label>Hasta:</label>
-                <input type="date" id="cxHasta" onchange="renderReporteCx()">
+        <div id="rotResultado" class="card" style="padding:12px;">
+            <p style="margin:0;">Estructura lista. En el siguiente paso conectamos el cálculo desde Supabase.</p>
+        </div>
+    </div>
+
+    <!-- 3. LENTO MOVIMIENTO POR EDADES -->
+    <div id="reporteLentoCont" class="hidden">
+        <div class="card" style="padding:10px;">
+            <label>Rango sin venta (fecha de última factura):</label>
+            <select id="lentoRango">
+                <option value="todos">Todos los rangos</option>
+                <option value="0-30">0 – 30 días</option>
+                <option value="31-60">31 – 60 días</option>
+                <option value="61-90">61 – 90 días</option>
+                <option value="90+">+90 días / Sin ventas</option>
+            </select>
+        </div>
+        <div id="lentoResultado" class="card" style="padding:12px;">
+            <p style="margin:0;">Estructura lista. En el siguiente paso conectamos el cálculo desde Supabase.</p>
+        </div>
+    </div>
+
+    <!-- 4. COMPORTAMIENTO DE VENTAS -->
+    <div id="reporteVentasCont" class="hidden">
+        <div class="card" style="padding:10px;">
+            <div class="row-2">
+                <div>
+                    <label>Desde:</label>
+                    <input type="date" id="repVentasDesde">
+                </div>
+                <div>
+                    <label>Hasta:</label>
+                    <input type="date" id="repVentasHasta">
+                </div>
             </div>
         </div>
-        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em;" onclick="limpiarFiltrosCx()">🗑️ Limpiar filtros</button>
-    </div>
-
-    <h4 id="cxTitulo">💰 Cuentas por Cobrar (CxC)</h4>
-    <div class="totales-inv" id="cxTotales"></div>
-
-    <div class="card" style="padding:10px; margin-top:10px;">
-        <h4 style="margin-top:0;">📊 Edades de las cuentas</h4>
-        <div class="totales-inv" id="cxEdades"></div>
-    </div>
-
-    <button class="btn btn-secondary" style="margin-top:10px;" onclick="toggleDetalleCx()">🔎 Ver detalle</button>
-    <div id="cxDetalle" class="hidden" style="margin-top:10px;"></div>
-        
+        <div id="repVentasResultado" class="card" style="padding:12px;">
+            <p style="margin:0;">Estructura lista. En el siguiente paso conectamos el cálculo desde Supabase.</p>
+        </div>
     </div>
 </div>
             
@@ -7149,6 +7239,75 @@ function marcarTabCompras(btn, titulo) {
         sub.classList.remove('hidden');
     }
 }
+
+function abrirTabCx(btn, modo, titulo) {
+    document.querySelectorAll('#cxcTabs button').forEach(b => b.classList.remove('btn-tab-activa'));
+    if (btn) btn.classList.add('btn-tab-activa');
+
+    const sub = document.getElementById('cxcSubtitulo');
+    if (sub) {
+        sub.textContent = titulo;
+        sub.classList.remove('hidden');
+    }
+
+    const cxCont = document.getElementById('reporteCxCont');
+    const phCont = document.getElementById('cxcPlaceholderCont');
+    const phTxt = document.getElementById('cxcPlaceholderTexto');
+
+    if (modo === 'cxc' || modo === 'cxp') {
+        if (phCont) phCont.classList.add('hidden');
+        if (cxCont) cxCont.classList.remove('hidden');
+        const sel = document.getElementById('cxTipo');
+        if (sel) sel.value = modo;
+
+        const desde = document.getElementById('cxDesde');
+        const hasta = document.getElementById('cxHasta');
+        if (desde && !desde.value) {
+            const hoy = new Date();
+            desde.value = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString().split('T')[0];
+        }
+        if (hasta && !hasta.value) {
+            hasta.value = new Date().toISOString().split('T')[0];
+        }
+        if (typeof renderReporteCx === 'function') renderReporteCx();
+    } else {
+        if (cxCont) cxCont.classList.add('hidden');
+        if (phCont) phCont.classList.remove('hidden');
+        if (phTxt) {
+            phTxt.textContent = modo === 'resumen'
+                ? 'Extracto / Resumen de Cartera: vista lista para conectar.'
+                : 'Cuentas Vencidas Hoy: vista lista para conectar.';
+        }
+    }
+}
+
+function abrirTabReporte(btn, tab, titulo) {
+    document.querySelectorAll('#reportesTabs button').forEach(b => b.classList.remove('btn-tab-activa'));
+    if (btn) btn.classList.add('btn-tab-activa');
+
+    const sub = document.getElementById('reportesSubtitulo');
+    if (sub) {
+        sub.textContent = titulo;
+        sub.classList.remove('hidden');
+    }
+
+    const contenedores = {
+        er: 'reporteERCont',
+        rotacion: 'reporteRotacionCont',
+        lento: 'reporteLentoCont',
+        ventas: 'reporteVentasCont'
+    };
+
+    Object.entries(contenedores).forEach(([clave, id]) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', clave !== tab);
+    });
+
+    if (tab === 'er' && typeof renderReporteER === 'function') {
+        renderReporteER();
+    }
+}
+
 
 function limpiarFiltrosCx() {
     document.getElementById('cxTipo').value = 'cxc';
