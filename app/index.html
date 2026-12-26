@@ -8406,7 +8406,7 @@ function recalcularDesglose() {
 let guardandoDesglose = false;
 let solicitudDesglosePendiente = null;
 
-async function guardarDesglose() { 
+async function guardarDesglose() {
     if (guardandoDesglose) return;
 
     const moneda = document.getElementById('desgMoneda').value;
@@ -8420,47 +8420,109 @@ async function guardarDesglose() {
     const notas = document.getElementById('desgNotas').value;
     const { totalUSD, totalCUP, tasa } = window._desgTotales || { totalUSD: 0, totalCUP: 0, tasa: 970 };
 
+    const esErrorDeRed = (msg) => {
+        const t = (msg || '').toLowerCase();
+        return t.includes('fetch') || t.includes('network') || t.includes('failed');
+    };
+
+    const limpiarFormDesglose = () => {
+        document.getElementById('desgNotas').value = '';
+        renderDesgloseForm();
+    };
+
+    // Preparar payload según si es EDICIÓN o NUEVO
+    let tipoCola = 'desglose';
+    let payloadCola = null;
+
+    if (desgloseActualId) {
+        tipoCola = 'desglose_update';
+        payloadCola = {
+            id: desgloseActualId,
+            data: {
+                fecha, moneda, tasa_usd_cup: tasa, cantidades,
+                total_usd: totalUSD, total_cup: totalCUP, notas
+            }
+        };
+    } else {
+        const contenido = JSON.stringify({ fecha, moneda, tasa, cantidades, totalUSD, totalCUP, notas });
+        if (!solicitudDesglosePendiente || solicitudDesglosePendiente.contenido !== contenido) {
+            solicitudDesglosePendiente = { id: crypto.randomUUID(), contenido };
+        }
+        payloadCola = {
+            p_solicitud_id: solicitudDesglosePendiente.id,
+            p_fecha: fecha,
+            p_moneda: moneda,
+            p_tasa_usd_cup: tasa,
+            p_cantidades: cantidades,
+            p_total_usd: totalUSD,
+            p_total_cup: totalCUP,
+            p_notas: notas
+        };
+    }
+
+    // Si NO hay conexión, encolar directo sin esperar timeout
+    if (!navigator.onLine && typeof encolarOperacionOffline === 'function') {
+        encolarOperacionOffline(tipoCola, payloadCola);
+        if (desgloseActualId) desgloseActualId = null;
+        else solicitudDesglosePendiente = null;
+        limpiarFormDesglose();
+        showToast('Sin conexión: desglose guardado en cola offline');
+        return;
+    }
+
     guardandoDesglose = true;
     try {
         if (desgloseActualId) {
             // EDITAR: actualizar el desglose existente
-            const { error } = await db.from('desgloses_efectivo').update({
-                fecha, moneda, tasa_usd_cup: tasa, cantidades,
-                total_usd: totalUSD, total_cup: totalCUP, notas
-            }).eq('id', desgloseActualId);
-            if (error) { alert('Error al actualizar: ' + error.message); return; }
+            const { error } = await db.from('desgloses_efectivo').update(payloadCola.data).eq('id', payloadCola.id);
+            if (error) {
+                if (esErrorDeRed(error.message) && typeof encolarOperacionOffline === 'function') {
+                    encolarOperacionOffline(tipoCola, payloadCola);
+                    desgloseActualId = null;
+                    limpiarFormDesglose();
+                    showToast('Corte de red: cambio de desglose guardado en cola offline');
+                    return;
+                }
+                alert('Error al actualizar: ' + error.message);
+                return;
+            }
             showToast('Desglose actualizado');
             desgloseActualId = null;
         } else {
             // INSERTAR: nuevo desglose con RPC
-            const contenido = JSON.stringify({ fecha, moneda, tasa, cantidades, totalUSD, totalCUP, notas });
-            if (!solicitudDesglosePendiente || solicitudDesglosePendiente.contenido !== contenido) {
-                solicitudDesglosePendiente = { id: crypto.randomUUID(), contenido };
+            const { data, error } = await db.rpc('registrar_desglose_efectivo_seguro', payloadCola);
+            if (error) {
+                if (esErrorDeRed(error.message) && typeof encolarOperacionOffline === 'function') {
+                    encolarOperacionOffline(tipoCola, payloadCola);
+                    solicitudDesglosePendiente = null;
+                    limpiarFormDesglose();
+                    showToast('Corte de red: desglose guardado en cola offline');
+                    return;
+                }
+                alert('Error: ' + error.message);
+                return;
             }
-            const { data, error } = await db.rpc('registrar_desglose_efectivo_seguro', {
-                p_solicitud_id: solicitudDesglosePendiente.id,
-                p_fecha: fecha,
-                p_moneda: moneda,
-                p_tasa_usd_cup: tasa,
-                p_cantidades: cantidades,
-                p_total_usd: totalUSD,
-                p_total_cup: totalCUP,
-                p_notas: notas
-            });
-            if (error) { alert('Error: ' + error.message); return; }
             solicitudDesglosePendiente = null;
-            showToast('Desglose guardado' + (data.repetida ? ' (ya existía)' : ''));
+            showToast('Desglose guardado' + (data?.repetida ? ' (ya existía)' : ''));
         }
-        document.getElementById('desgNotas').value = '';
-        renderDesgloseForm();
+        limpiarFormDesglose();
         await buscarHistorialDesglose();
     } catch (err) {
         console.error('Error general desglose:', err);
+        if (esErrorDeRed(err.message || String(err)) && typeof encolarOperacionOffline === 'function') {
+            encolarOperacionOffline(tipoCola, payloadCola);
+            if (desgloseActualId) desgloseActualId = null;
+            else solicitudDesglosePendiente = null;
+            limpiarFormDesglose();
+            showToast('Corte de red: desglose guardado en cola offline');
+            return;
+        }
         alert('Error inesperado: ' + (err.message || String(err)));
     } finally {
         guardandoDesglose = false;
     }
 }
+
 
 async function buscarHistorialDesglose() {
     const fecha = document.getElementById('histDesgFecha').value;
@@ -9558,10 +9620,20 @@ async function ejecutarItemOffline(item) {
 
 
     if (item.tipo === 'desglose') {
-        const { error } = await db.from('desgloses_efectivo').insert(item.payload);
+        const { error } = await db.rpc('registrar_desglose_efectivo_seguro', item.payload);
         if (error) throw error;
+        if (typeof buscarHistorialDesglose === 'function') await buscarHistorialDesglose();
         return;
     }
+
+    if (item.tipo === 'desglose_update') {
+        const { id, data } = item.payload;
+        const { error } = await db.from('desgloses_efectivo').update(data).eq('id', id);
+        if (error) throw error;
+        if (typeof buscarHistorialDesglose === 'function') await buscarHistorialDesglose();
+        return;
+    }
+
     // Más tipos se agregan aquí: factura, cliente, proveedor, recepcion...
     throw new Error('Tipo de operación offline no soportado aún: ' + item.tipo);
 }
