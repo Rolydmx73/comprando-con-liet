@@ -1448,16 +1448,17 @@ body {
 <!-- COMPRAS / RECEPCIÓN -->
     <div id="comprasScreen" class="hidden">
         <h3>🚚 Recepción (IR)</h3>
-        <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
-        <button class="btn btn-primary" style="flex:1; margin:0;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
-        <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarRecepciones()">📄 Histórico IR</button>
-        <button class="btn btn-warning" style="flex:1; margin:0;" onclick="cargarCxP()">💰 CxP</button>
-        <button class="btn btn-secondary" style="flex:1; margin:0;" onclick="cargarHistoricoPagos()">📚 Pagos</button>
-        <button class="btn btn-success" style="flex:1; margin:0;" onclick="abrirNuevoPagoProv()">➕ Pago/Antic.</button>
-        <button class="btn btn-danger" style="flex:1; margin:0;" onclick="showScreen('devolucionesCompraScreen')">↩️ Devoluciones</button>
-    </div>
+        <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:15px;">
+            <button class="btn btn-primary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
+            <button class="btn btn-secondary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="cargarRecepciones()">📄 Histórico IR</button>
+            <button class="btn btn-warning" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="cargarCxP()">💰 CxP</button>
+            <button class="btn btn-secondary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="cargarHistoricoPagos()">📚 Pagos</button>
+            <button class="btn btn-success" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirNuevoPagoProv()">➕ Pago/Antic.</button>
+            <button class="btn btn-danger" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="showScreen('devolucionesCompraScreen')">↩️ Devoluciones</button>
+        </div>
         <div id="comprasCont"></div>
     </div>
+
             
 <!-- DEVOLUCIONES DE COMPRA -->
 <div id="devolucionesCompraScreen" class="hidden">
