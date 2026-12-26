@@ -8049,39 +8049,39 @@ async function verExtractoAnticipoCliente(anticipoId, btn, customBoxId) {
     box.innerHTML = '<em>Cargando historial...</em>';
     if (btn) btn.textContent = '🔼 Ocultar extracto';
 
-    let { data, error } = await db
-        .from('aplicaciones_anticipos')
-        .select('id, factura_id, monto, moneda, fecha, creado_en, facturas(numero)')
-        .eq('anticipo_id', anticipoId)
-        .order('creado_en', { ascending: true });
-
-    // Respaldo por si no existe la relación automática facturas(numero) en Supabase
-    if (error) {
-        const res = await db
-            .from('aplicaciones_anticipos')
-            .select('id, factura_id, monto, moneda, fecha, creado_en')
-            .eq('anticipo_id', anticipoId)
-            .order('creado_en', { ascending: true });
-        data = res.data;
-        error = res.error;
-    }
+    // 1. Llamar a la función segura en Supabase (sin permisos directos en la tabla)
+    const { data: todas, error } = await db.rpc('consultar_aplicaciones_anticipos_seguro');
 
     if (error) {
         box.innerHTML = `<span style="color:#c0392b;">Error al cargar extracto: ${error.message}</span>`;
         return;
     }
 
-    if (!data || data.length === 0) {
+    // 2. Filtrar solo las aplicaciones de este anticipo
+    const data = (todas || []).filter(item => item.anticipo_id === anticipoId);
+
+    if (data.length === 0) {
         box.innerHTML = '<em>Este anticipo todavía no tiene aplicaciones registradas.</em>';
         return;
+    }
+
+    // 3. Buscar los números de factura reales (opcional, con respaldo a factura_id)
+    const facturaIds = [...new Set(data.map(i => i.factura_id).filter(Boolean))];
+    let numMap = {};
+    if (facturaIds.length > 0) {
+        const { data: facts } = await db
+            .from('facturas')
+            .select('id, numero')
+            .in('id', facturaIds);
+        (facts || []).forEach(f => { numMap[f.id] = f.numero; });
     }
 
     let totalUsado = 0;
     const filas = data.map(item => {
         const m = parseFloat(item.monto || 0);
         totalUsado += m;
-        const doc = item.facturas?.numero || item.factura_id || '—';
-        return `<li>${item.fecha} — <b>-$${m.toFixed(2)} ${item.moneda}</b> aplicado a <b>${doc}</b></li>`;
+        const doc = numMap[item.factura_id] || item.factura_id || '—';
+        return `<li><b>-$${m.toFixed(2)} ${item.moneda}</b> aplicado a <b>${doc}</b></li>`;
     }).join('');
 
     box.innerHTML = `
@@ -8090,8 +8090,6 @@ async function verExtractoAnticipoCliente(anticipoId, btn, customBoxId) {
         <small>Total aplicado: <b>$${totalUsado.toFixed(2)}</b></small>
     `;
 }
-
-
 
 async function aplicarAnticipoDesdePantalla(origen, anticipoId, entidadId, montoUSD) {
     if (origen === 'proveedor') {
