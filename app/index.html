@@ -1775,14 +1775,14 @@ body {
             <div class="row-2">
                 <div>
                     <label>Vista:</label>
-                    <select id="rotModo">
+                    <select id="rotModo" onchange="renderReporteRotacion()">
                         <option value="general">General</option>
                         <option value="detallado">Detallado por producto</option>
                     </select>
                 </div>
                 <div>
                     <label>Período (días):</label>
-                    <select id="rotPeriodo">
+                    <select id="rotPeriodo" onchange="renderReporteRotacion()">
                         <option value="30">Últimos 30 días</option>
                         <option value="60">Últimos 60 días</option>
                         <option value="90" selected>Últimos 90 días</option>
@@ -7300,6 +7300,9 @@ function abrirTabReporte(btn, tab, titulo) {
     if (tab === 'lento' && typeof renderReporteLento === 'function') {
     renderReporteLento();
     }
+    if (tab === 'rotacion' && typeof renderReporteRotacion === 'function') {
+    renderReporteRotacion();
+    }
 
 }
 async function renderReporteLento() {
@@ -7439,7 +7442,174 @@ async function renderReporteLento() {
         cont.innerHTML = `<p style="color:#e74c3c; margin:0;">Error cargando el reporte: ${err.message || err}</p>`;
     }
 }
+async function renderReporteRotacion() {
+    const cont = document.getElementById('rotResultado');
+    const modo = (document.getElementById('rotModo')?.value) || 'general';
+    const diasPeriodo = parseInt((document.getElementById('rotPeriodo')?.value) || '90', 10);
+    if (!cont) return;
 
+    cont.innerHTML = '<p style="text-align:center; margin:10px 0;">Calculando ciclo de rotación...</p>';
+
+    try {
+        const hoy = new Date();
+        hoy.setHours(23, 59, 59, 999);
+        const inicio = new Date();
+        inicio.setDate(inicio.getDate() - diasPeriodo);
+        inicio.setHours(0, 0, 0, 0);
+        const desdeStr = inicio.toISOString().split('T')[0];
+
+        // 1. Traer productos, proveedores y facturas del período
+        const [
+            { data: prods, error: errProds },
+            { data: provs },
+            { data: facturas, error: errFac }
+        ] = await Promise.all([
+            db.from('productos').select('*'),
+            db.from('proveedores').select('id, nombre'),
+            db.from('facturas').select('id, fecha, estado').gte('fecha', desdeStr).neq('estado', 'anulada')
+        ]);
+
+        if (errProds) throw errProds;
+        if (errFac) throw errFac;
+
+        const provMap = {};
+        (provs || []).forEach(p => { provMap[p.id] = p.nombre; });
+
+        // 2. Traer el detalle de las facturas del período
+        const facIds = (facturas || []).map(f => f.id);
+        let detalles = [];
+        if (facIds.length > 0) {
+            const { data: det, error: errDet } = await db
+                .from('factura_detalle')
+                .select('factura_id, producto_id, cantidad, costo_unitario')
+                .in('factura_id', facIds);
+            if (errDet) throw errDet;
+            detalles = det || [];
+        }
+
+        // Acumular unidades vendidas y costo de lo vendido por producto
+        const ventasProd = {};
+        detalles.forEach(d => {
+            if (!d.producto_id) return;
+            const cant = parseFloat(d.cantidad || 0);
+            const costo = parseFloat(d.costo_unitario || 0) * cant;
+            if (!ventasProd[d.producto_id]) ventasProd[d.producto_id] = { cant: 0, costo: 0 };
+            ventasProd[d.producto_id].cant += cant;
+            ventasProd[d.producto_id].costo += costo;
+        });
+
+        let invActualUSD = 0;
+        let cogsUSD = 0;
+        let totalUnidadesVendidas = 0;
+        let totalUnidadesStock = 0;
+        const filas = [];
+
+        (prods || []).forEach(p => {
+            const stock = parseFloat(p.stock ?? p.stock_actual ?? p.cantidad ?? p.existencia ?? 0);
+            const costoUnit = parseFloat(p.costo_unitario ?? p.costo_usd ?? p.costo ?? 0);
+            const valorStock = stock * costoUnit;
+
+            const v = ventasProd[p.id] || { cant: 0, costo: 0 };
+            // Si el detalle no traía costo_unitario, usamos el del producto como respaldo
+            const cogsProd = v.costo > 0 ? v.costo : (v.cant * costoUnit);
+
+            invActualUSD += Math.max(0, valorStock);
+            cogsUSD += cogsProd;
+            totalUnidadesVendidas += v.cant;
+            totalUnidadesStock += Math.max(0, stock);
+
+            if (stock > 0 || v.cant > 0) {
+                const rotVeces = stock > 0 ? (v.cant / stock) : (v.cant > 0 ? null : 0);
+                const diasRot = (rotVeces && rotVeces > 0) ? Math.round(diasPeriodo / rotVeces) : null;
+                filas.push({
+                    codigo: p.codigo || 's/c',
+                    nombre: p.nombre || '—',
+                    proveedor: provMap[p.proveedor_id] || '—',
+                    stock,
+                    vendido: v.cant,
+                    valorStock,
+                    rotVeces,
+                    diasRot
+                });
+            }
+        });
+
+        // 3. Vista GENERAL
+        if (modo === 'general') {
+            const rotGeneral = invActualUSD > 0 ? (cogsUSD / invActualUSD) : 0;
+            const diasInventario = rotGeneral > 0 ? Math.round(diasPeriodo / rotGeneral) : null;
+            const colorDias = diasInventario === null ? '#7f8c8d' : (diasInventario <= 30 ? '#27ae60' : (diasInventario <= 60 ? '#f39c12' : '#e74c3c'));
+
+            cont.innerHTML = `
+                <div class="totales-inv">
+                    <div>
+                        <span class="num">${rotGeneral.toFixed(2)}x</span>
+                        <span class="lbl">Rotación (${diasPeriodo}d)</span>
+                    </div>
+                    <div>
+                        <span class="num" style="color:${colorDias};">${diasInventario !== null ? diasInventario + ' d' : '—'}</span>
+                        <span class="lbl">Días de inventario</span>
+                    </div>
+                    <div>
+                        <span class="num">$${cogsUSD.toFixed(2)}</span>
+                        <span class="lbl">Costo vendido</span>
+                    </div>
+                    <div>
+                        <span class="num">$${invActualUSD.toFixed(2)}</span>
+                        <span class="lbl">Valor stock actual</span>
+                    </div>
+                    <div>
+                        <span class="num">${totalUnidadesVendidas}</span>
+                        <span class="lbl">Unid. vendidas</span>
+                    </div>
+                    <div>
+                        <span class="num">${totalUnidadesStock}</span>
+                        <span class="lbl">Unid. en stock</span>
+                    </div>
+                </div>
+                <p style="font-size:0.85em; opacity:0.8; margin:12px 0 0;">
+                    <strong>Cómo leerlo:</strong> En los últimos ${diasPeriodo} días tu inventario rotó <strong>${rotGeneral.toFixed(2)} veces</strong>. 
+                    ${diasInventario !== null ? `Al ritmo actual, tu stock alcanza para unos <strong>${diasInventario} días</strong> de venta.` : 'No hay ventas registradas suficientes en este período para proyectar días.'}
+                </p>
+            `;
+            return;
+        }
+
+        // 4. Vista DETALLADA por producto (ordenada por mayor rotación primero)
+        filas.sort((a, b) => {
+            const ra = a.rotVeces === null ? 999999 : a.rotVeces;
+            const rb = b.rotVeces === null ? 999999 : b.rotVeces;
+            return rb - ra;
+        });
+
+        let html = `<p style="font-size:0.85em; margin-top:0; opacity:0.8;">Mostrando rotación de los últimos <strong>${diasPeriodo} días</strong> (ordenado de mayor a menor movimiento).</p>`;
+        if (filas.length === 0) {
+            html += '<p style="text-align:center; opacity:0.75;">No hay productos con stock ni ventas en este período.</p>';
+        } else {
+            html += '<div style="overflow-x:auto;"><table class="kardex-table"><thead><tr><th>Código</th><th>Producto</th><th>Stock</th><th>Vend.</th><th>Rotación</th><th>Días inv.</th></tr></thead><tbody>';
+            filas.forEach(f => {
+                const rotTxt = f.rotVeces === null ? 'Agotado' : `${f.rotVeces.toFixed(2)}x`;
+                const diasTxt = f.diasRot !== null ? `${f.diasRot} d` : '—';
+                const color = f.vendido === 0 ? '#e74c3c' : (f.rotVeces !== null && f.rotVeces >= 1 ? '#27ae60' : '#f39c12');
+                html += `
+                    <tr>
+                        <td>${f.codigo}</td>
+                        <td>${f.nombre}</td>
+                        <td>${f.stock}</td>
+                        <td>${f.vendido}</td>
+                        <td style="font-weight:bold; color:${color};">${rotTxt}</td>
+                        <td>${diasTxt}</td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table></div>';
+        }
+        cont.innerHTML = html;
+    } catch (err) {
+        console.error('Error en renderReporteRotacion:', err);
+        cont.innerHTML = `<p style="color:#e74c3c; margin:0;">Error cargando el reporte: ${err.message || err}</p>`;
+    }
+}
 
 
 function limpiarFiltrosCx() {
