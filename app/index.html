@@ -1128,6 +1128,10 @@ body {
         <div class="header hidden" id="appHeader">
             <button class="back-btn hidden" id="backBtn" onclick="goBack()">←</button>
             <span id="headerTitle">Liet ERP</span>
+         <span id="estadoRedBadge" style="font-size:0.75em; padding:4px 8px; border-radius:999px; background:rgba(255,255,255,0.2); margin-left:auto; white-space:nowrap;">
+              🟢 Online
+        </span>
+   
         </div>
         <div class="container">
 
@@ -6422,34 +6426,67 @@ async function guardarGasto() {
         solicitudGastoPendiente = { id: crypto.randomUUID(), contenido };
     }
 
-    guardandoGasto = true;
-    try {
-        const { data, error } = await db.rpc('registrar_gasto_seguro', {
-            p_solicitud_id: solicitudGastoPendiente.id,
-            p_tipo_gasto_id: tipoId,
-            p_tipo_gasto_nombre: tipoNombre,
-            p_monto: monto,
-            p_moneda: moneda,
-            p_tasa_cambio: tasa,
-            p_fecha: fecha,
-            p_nota: nota
-        });
-        if (error) { alert('Error: ' + error.message); return; }
+    const rpcPayload = {
+        p_solicitud_id: solicitudGastoPendiente.id,
+        p_tipo_gasto_id: tipoId,
+        p_tipo_gasto_nombre: tipoNombre,
+        p_monto: monto,
+        p_moneda: moneda,
+        p_tasa_cambio: tasa,
+        p_fecha: fecha,
+        p_nota: nota
+    };
+
+    const limpiarFormGasto = () => {
         solicitudGastoPendiente = null;
-        showToast('Gasto guardado' + (data.repetida ? ' (ya existía)' : ''));
         document.getElementById('gastoMonto').value = '';
         document.getElementById('gastoNota').value = '';
         document.getElementById('gastoTipoInput').value = '';
         document.getElementById('gastoTipoId').value = '';
         document.getElementById('gastoMontoInfo').innerText = '';
+    };
+
+    // Si NO hay conexión, encolar directo sin esperar timeout
+    if (!navigator.onLine && typeof encolarOperacionOffline === 'function') {
+        encolarOperacionOffline('gasto', rpcPayload);
+        limpiarFormGasto();
+        showToast('Sin conexión: gasto guardado en cola offline');
+        return;
+    }
+
+    guardandoGasto = true;
+    try {
+        const { data, error } = await db.rpc('registrar_gasto_seguro', rpcPayload);
+        if (error) {
+            // Si el error es de red (corte justo al enviar), encolar en vez de perderlo
+            const msg = (error.message || '').toLowerCase();
+            if ((msg.includes('fetch') || msg.includes('network') || msg.includes('failed')) && typeof encolarOperacionOffline === 'function') {
+                encolarOperacionOffline('gasto', rpcPayload);
+                limpiarFormGasto();
+                showToast('Corte de red: gasto guardado en cola offline');
+                return;
+            }
+            alert('Error: ' + error.message);
+            return;
+        }
+        limpiarFormGasto();
+        showToast('Gasto guardado' + (data?.repetida ? ' (ya existía)' : ''));
         await renderGastos();
     } catch (err) {
         console.error('Error general gasto:', err);
+        const msg = (err.message || String(err)).toLowerCase();
+        if ((msg.includes('fetch') || msg.includes('network') || msg.includes('failed')) && typeof encolarOperacionOffline === 'function') {
+            encolarOperacionOffline('gasto', rpcPayload);
+            limpiarFormGasto();
+            showToast('Corte de red: gasto guardado en cola offline');
+            return;
+        }
         alert('Error inesperado: ' + (err.message || String(err)));
     } finally {
         guardandoGasto = false;
     }
 }
+
         
 // Filtro tipo de gasto en histórico
 function mostrarFiltroGastoTipo() {
@@ -9422,7 +9459,127 @@ document.addEventListener('click', (e) => {
     const lista = document.getElementById('antFiltroLista');
     const input = document.getElementById('antFiltroInput');
     if (lista && input && !input.contains(e.target) && !lista.contains(e.target)) lista.style.display = 'none';
-});       
+});  
+
+// =====================================================================
+// GESTOR OFFLINE / COLA DE SINCRONIZACIÓN — LIET ERP
+// =====================================================================
+const OFFLINE_QUEUE_KEY = 'liet_offline_queue_v1';
+let _sincronizandoOffline = false;
+
+function obtenerColaOffline() {
+    try {
+        return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
+    } catch (e) {
+        return [];
+    }
+}
+
+function guardarColaOffline(cola) {
+    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(cola));
+    actualizarBadgeRed();
+}
+
+function encolarOperacionOffline(tipo, payload) {
+    const cola = obtenerColaOffline();
+    const item = {
+        id: 'off_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        tipo,
+        payload,
+        creado_en: new Date().toISOString()
+    };
+    cola.push(item);
+    guardarColaOffline(cola);
+    return item;
+}
+
+function actualizarBadgeRed(estadoForzado) {
+    const badge = document.getElementById('estadoRedBadge');
+    if (!badge) return;
+    const pendientes = obtenerColaOffline().length;
+
+    if (estadoForzado === 'sincronizando') {
+        badge.innerHTML = `🟡 Sincronizando (${pendientes})...`;
+        return;
+    }
+
+    if (!navigator.onLine) {
+        badge.innerHTML = pendientes > 0
+            ? `🔴 Offline · ${pendientes} pend.`
+            : '🔴 Offline';
+        return;
+    }
+
+    if (pendientes > 0) {
+        badge.innerHTML = `🟡 Online · ${pendientes} pend.`;
+        badge.style.cursor = 'pointer';
+        badge.title = 'Toca para sincronizar ahora';
+        badge.onclick = () => sincronizarColaOffline();
+    } else {
+        badge.innerHTML = '🟢 Online';
+        badge.style.cursor = 'default';
+        badge.onclick = null;
+    }
+}
+
+// Procesador de la cola: aquí iremos agregando cada tipo según conectemos
+async function ejecutarItemOffline(item) {
+
+    if (item.tipo === 'gasto') {
+        const { error } = await db.rpc('registrar_gasto_seguro', item.payload);
+        if (error) throw error;
+        if (typeof renderGastos === 'function') await renderGastos();
+        return;
+    }
+
+    if (item.tipo === 'desglose') {
+        const { error } = await db.from('desgloses_efectivo').insert(item.payload);
+        if (error) throw error;
+        return;
+    }
+    // Más tipos se agregan aquí: factura, cliente, proveedor, recepcion...
+    throw new Error('Tipo de operación offline no soportado aún: ' + item.tipo);
+}
+
+async function sincronizarColaOffline() {
+    if (_sincronizandoOffline || !navigator.onLine) return;
+    const cola = obtenerColaOffline();
+    if (cola.length === 0) {
+        actualizarBadgeRed();
+        return;
+    }
+
+    _sincronizandoOffline = true;
+    actualizarBadgeRed('sincronizando');
+
+    const restantes = [];
+    for (const item of cola) {
+        try {
+            await ejecutarItemOffline(item);
+        } catch (err) {
+            console.error('Error sincronizando item offline:', item, err);
+            restantes.push(item); // Lo conserva para reintentar luego
+        }
+    }
+
+    guardarColaOffline(restantes);
+    _sincronizandoOffline = false;
+    actualizarBadgeRed();
+}
+
+// Escuchar cambios de conexión automáticamente
+window.addEventListener('online', () => {
+    actualizarBadgeRed();
+    sincronizarColaOffline();
+});
+window.addEventListener('offline', () => actualizarBadgeRed());
+
+// Al cargar la página, mostrar estado e intentar sincronizar si quedaron pendientes
+document.addEventListener('DOMContentLoaded', () => {
+    actualizarBadgeRed();
+    if (navigator.onLine) sincronizarColaOffline();
+});
+
         
     </script>
 </body>
