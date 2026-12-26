@@ -7896,14 +7896,21 @@ async function renderAnticipos() {
         if (filtroId !== 'todos' && tipo === 'proveedor') q = q.eq('proveedor_id', filtroId);
         const { data } = await q;
         (data || []).forEach(p => {
+            const disponible = p.monto_disponible !== null && p.monto_disponible !== undefined
+                ? parseFloat(p.monto_disponible)
+                : parseFloat(p.monto);
             lista.push({
                 origen: 'proveedor', id: p.id, nombre: p.proveedor_nombre || '—',
-                proveedor_id: p.proveedor_id, monto: p.monto, moneda: p.moneda, tasa: p.tasa_cambio,
+                proveedor_id: p.proveedor_id,
+                monto: parseFloat(p.monto),              // Monto original (intocable)
+                monto_disponible: disponible,            // Saldo real que queda por usar
+                moneda: p.moneda, tasa: p.tasa_cambio,
                 fecha: p.fecha, notas: p.notas, aplicado: p.aplicado,
-                montoUSD: p.moneda === 'CUP' ? p.monto / (p.tasa_cambio || 970) : p.monto
+                montoUSD: p.moneda === 'CUP' ? disponible / (p.tasa_cambio || 970) : disponible
             });
         });
     }
+
 
     // Filtrar por texto en notas
     if (texto) lista = lista.filter(a => (a.notas || '').toLowerCase().includes(texto));
@@ -7922,20 +7929,80 @@ async function renderAnticipos() {
     if (lista.length === 0) { cont.innerHTML = '<p style="text-align:center;color:#999;">No hay anticipos que coincidan.</p>'; return; }
 
     cont.innerHTML = '';
-    lista.forEach(a => {
-        const div = document.createElement('div');
-        div.className = 'list-item';
-        const icono = a.origen === 'cliente' ? '👤' : '🏭';
-        const estadoTxt = a.aplicado ? '✅ Aplicado' : '⏳ Pendiente';
-        div.innerHTML = `
-            <strong>${icono} ${a.nombre} — $${parseFloat(a.monto || 0).toFixed(2)} ${a.moneda}</strong>
-            <small>📅 ${a.fecha} | ${estadoTxt} | Equiv: $${a.montoUSD.toFixed(2)} USD</small>
-            ${a.notas ? `<br><small>📝 ${a.notas}</small>` : ''}
-            ${!a.aplicado ? `<button class="btn btn-success" style="margin-top:8px;padding:6px 10px;font-size:0.8em;width:auto;" onclick="aplicarAnticipoDesdePantalla('${a.origen}', '${a.id}', '${a.origen === 'cliente' ? a.cliente_id : a.proveedor_id}', ${a.montoUSD})">💰 Aplicar</button>` : ''}
-        `;
-        cont.appendChild(div);
-    });
+lista.forEach(a => {
+    const div = document.createElement('div');
+    div.className = 'list-item';
+    const icono = a.origen === 'cliente' ? '👤' : '🏭';
+    const estadoTxt = a.aplicado ? '✅ Aplicado' : '⏳ Pendiente';
+
+    const montoOrig = parseFloat(a.monto || 0);
+    const tieneDisponible = a.origen === 'proveedor' && a.monto_disponible !== undefined && a.monto_disponible !== null;
+    const montoDisp = tieneDisponible ? parseFloat(a.monto_disponible) : montoOrig;
+
+    const detalleSaldo = a.origen === 'proveedor'
+        ? ` | Disponible: <b>$${montoDisp.toFixed(2)} ${a.moneda}</b>`
+        : '';
+
+    div.innerHTML = `
+        <strong>${icono} ${a.nombre} — $${montoOrig.toFixed(2)} ${a.moneda}</strong>
+        <small>📅 ${a.fecha} | ${estadoTxt}${detalleSaldo} | Equiv. disp: $${a.montoUSD.toFixed(2)} USD</small>
+        ${a.notas ? `<br><small>📝 ${a.notas}</small>` : ''}
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+            ${!a.aplicado ? `<button class="btn btn-success" style="padding:6px 10px;font-size:0.8em;width:auto;" onclick="aplicarAnticipoDesdePantalla('${a.origen}', '${a.id}', '${a.origen === 'cliente' ? a.cliente_id : a.proveedor_id}', ${a.montoUSD})">💰 Aplicar</button>` : ''}
+            ${a.origen === 'proveedor' ? `<button class="btn btn-primary" style="padding:6px 10px;font-size:0.8em;width:auto;" onclick="verExtractoAnticipoProveedor('${a.id}', this)">📋 Ver extracto</button>` : ''}
+        </div>
+        <div id="extracto-ant-${a.id}" class="hidden" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,0.03);font-size:0.85em;"></div>
+    `;
+    cont.appendChild(div);
+});
+
 }
+
+async function verExtractoAnticipoProveedor(anticipoId, btn) {
+    const box = document.getElementById(`extracto-ant-${anticipoId}`);
+    if (!box) return;
+
+    if (!box.classList.contains('hidden')) {
+        box.classList.add('hidden');
+        if (btn) btn.textContent = '📋 Ver extracto';
+        return;
+    }
+
+    box.classList.remove('hidden');
+    box.innerHTML = '<em>Cargando historial...</em>';
+    if (btn) btn.textContent = '🔼 Ocultar extracto';
+
+    const { data, error } = await db
+        .from('pagos_proveedor')
+        .select('id, compra_id, monto, moneda, fecha, notas, creado_en, compras(numero)')
+        .eq('anticipo_origen_id', anticipoId)
+        .order('creado_en', { ascending: true });
+
+    if (error) {
+        box.innerHTML = `<span style="color:#c0392b;">Error al cargar extracto: ${error.message}</span>`;
+        return;
+    }
+
+    if (!data || data.length === 0) {
+        box.innerHTML = '<em>Este anticipo todavía no tiene aplicaciones registradas.</em>';
+        return;
+    }
+
+    let totalUsado = 0;
+    const filas = data.map(item => {
+        const m = parseFloat(item.monto || 0);
+        totalUsado += m;
+        const doc = item.compras?.numero || item.compra_id || '—';
+        return `<li>${item.fecha} — <b>-$${m.toFixed(2)} ${item.moneda}</b> aplicado a <b>${doc}</b></li>`;
+    }).join('');
+
+    box.innerHTML = `
+        <strong>Historial de aplicaciones:</strong>
+        <ul style="margin:6px 0 4px 18px;padding:0;">${filas}</ul>
+        <small>Total aplicado: <b>$${totalUsado.toFixed(2)}</b></small>
+    `;
+}
+
 
 async function aplicarAnticipoDesdePantalla(origen, anticipoId, entidadId, montoUSD) {
     if (origen === 'proveedor') {
