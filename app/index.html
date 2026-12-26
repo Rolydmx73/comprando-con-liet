@@ -31,11 +31,12 @@
             justify-content: center;
             box-shadow: 0 4px 14px rgba(143, 79, 60, 0.22);
         }
-        /* Ocultar la cinta terracota cuando el menú principal está visible */
-        body:has(.header-principal:not(.hidden)) .header {
+        /* Ocultar la cinta terracota solo cuando el menú principal (#menuScreen) está visible */
+        body:has(#menuScreen:not(.hidden)) #appHeader {
             display: none !important;
         }
 
+      
         .back-btn {
             background: none;
             border: none;
