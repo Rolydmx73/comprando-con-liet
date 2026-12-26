@@ -3099,7 +3099,6 @@ async function guardarFactura(cobrar) {
     }));
 
     for (const item of items) {
-
         if (
             !Number.isInteger(item.cantidad) ||
             item.cantidad <= 0 ||
@@ -3135,92 +3134,107 @@ async function guardarFactura(cobrar) {
         };
     }
 
+    const rpcPayload = {
+        p_solicitud_id: solicitudFacturaPendiente.id,
+        p_cliente_id: clienteId,
+        p_cliente_nombre: clienteNombre,
+        p_gestor: gestor,
+        p_moneda: moneda,
+        p_tasa: tasa,
+        p_fecha: fecha,
+        p_nota: nota,
+        p_items: items
+    };
+
+    const limpiarFormFactura = () => {
+        solicitudFacturaPendiente = null;
+        facturaDetalle = [];
+        renderFacturaDetalle();
+
+        document.getElementById('facturaCliente').value = '';
+        document.getElementById('facturaClienteInput').value = '';
+        document.getElementById('facturaGestor').value = '';
+        document.getElementById('facturaGestorInput').value = '';
+
+        const notaFactura = document.getElementById('facturaNota');
+        if (notaFactura) notaFactura.value = '';
+
+        const buscadorFactura = document.getElementById('buscarProducto');
+        if (buscadorFactura) buscadorFactura.value = '';
+
+        if (typeof cargarProductosFactura === 'function') cargarProductosFactura();
+    };
+
+    const esErrorDeRed = (msg) => {
+        const t = (msg || '').toLowerCase();
+        return t.includes('fetch') || t.includes('network') || t.includes('failed');
+    };
+
+    // Si NO hay conexión, encolar directo sin esperar timeout
+    if (!navigator.onLine && typeof encolarOperacionOffline === 'function') {
+        encolarOperacionOffline('factura', rpcPayload);
+        limpiarFormFactura();
+        actualizarEstadoGuardadoFactura(
+            'correcto',
+            cobrar
+                ? 'Sin conexión: factura guardada en cola offline. Cuando vuelva la red podrás cobrarla.'
+                : 'Sin conexión: factura guardada en cola offline.'
+        );
+        showToast(
+            cobrar
+                ? 'Factura en cola offline (cobro pendiente al volver la red)'
+                : 'Sin conexión: factura guardada en cola offline'
+        );
+        return;
+    }
+
     guardandoFactura = true;
     actualizarEstadoGuardadoFactura(
-    'procesando',
-    'Registrando factura e inventario...'
-);
+        'procesando',
+        'Registrando factura e inventario...'
+    );
 
     try {
-
         // Registrar factura e inventario en una transacción
-        const { data, error } = await db.rpc(
-            'guardar_factura_segura',
-            {
-                p_solicitud_id: solicitudFacturaPendiente.id,
-                p_cliente_id: clienteId,
-                p_cliente_nombre: clienteNombre,
-                p_gestor: gestor,
-                p_moneda: moneda,
-                p_tasa: tasa,
-                p_fecha: fecha,
-                p_nota: nota,
-                p_items: items
+        const { data, error } = await db.rpc('guardar_factura_segura', rpcPayload);
+
+        if (error) {
+            if (esErrorDeRed(error.message) && typeof encolarOperacionOffline === 'function') {
+                encolarOperacionOffline('factura', rpcPayload);
+                limpiarFormFactura();
+                actualizarEstadoGuardadoFactura(
+                    'correcto',
+                    cobrar
+                        ? 'Corte de red: factura en cola offline. Cuando vuelva la red podrás cobrarla.'
+                        : 'Corte de red: factura guardada en cola offline.'
+                );
+                showToast('Corte de red: factura guardada en cola offline');
+                return;
             }
-        );
 
-if (error) {
-
-    // Mostrar el error en la pantalla
-    actualizarEstadoGuardadoFactura(
-        'error',
-        'No se pudo guardar la factura.'
-    );
-
-    console.error('Error guardando factura:', error);
-
-    alert(
-        'No se pudo confirmar la factura: ' +
-        error.message +
-        '\nComprueba el Histórico de Facturas antes de reintentar.'
-    );
-
-    return;
-}
-
+            actualizarEstadoGuardadoFactura(
+                'error',
+                'No se pudo guardar la factura.'
+            );
+            console.error('Error guardando factura:', error);
+            alert(
+                'No se pudo confirmar la factura: ' +
+                error.message +
+                '\nComprueba el Histórico de Facturas antes de reintentar.'
+            );
+            return;
+        }
 
         const facturaId = data.id;
         const numero = data.numero;
         actualizarEstadoGuardadoFactura(
-    'correcto',
-    'Factura ' + numero + ' guardada correctamente.'
-);
-
-        solicitudFacturaPendiente = null;
+            'correcto',
+            'Factura ' + numero + ' guardada correctamente.'
+        );
 
         showToast('Factura guardada: ' + numero);
+        limpiarFormFactura();
 
-        facturaDetalle = [];
-        renderFacturaDetalle();
-// =============================================
-// LIMPIAR FORMULARIO DESPUÉS DE GUARDAR
-// =============================================
-
-// Limpiar cliente
-document.getElementById('facturaCliente').value = '';
-document.getElementById('facturaClienteInput').value = '';
-
-// Limpiar gestor
-document.getElementById('facturaGestor').value = '';
-document.getElementById('facturaGestorInput').value = '';
-
-// Limpiar nota
-const notaFactura = document.getElementById('facturaNota');
-
-if (notaFactura) {
-    notaFactura.value = '';
-}
-
-// Limpiar buscador de productos
-const buscadorFactura = document.getElementById('buscarProducto');
-
-if (buscadorFactura) {
-    buscadorFactura.value = '';
-}
-
-// Actualizar listado de productos
-cargarProductosFactura();
-        
         try {
             await cargarDatosIniciales();
         } catch (errorActualizacion) {
@@ -3233,11 +3247,9 @@ cargarProductosFactura();
         // =============================================
         // ANTICIPOS DE CLIENTES
         // =============================================
-
         let anticipoAplicado = false;
 
         if (clienteId) {
-
             const { data: anticipos, error: errorAnticipos } =
                 await db.from('cobros')
                     .select('*')
@@ -3246,10 +3258,7 @@ cargarProductosFactura();
                     .eq('aplicado', false);
 
             if (errorAnticipos) {
-                console.error(
-                    'Error consultando anticipos:',
-                    errorAnticipos
-                );
+                console.error('Error consultando anticipos:', errorAnticipos);
             }
 
             if (anticipos && anticipos.length > 0) {
@@ -3273,20 +3282,16 @@ cargarProductosFactura();
                     }
                 }
             }
-
         }
 
         // =============================================
         // COBRO INMEDIATO
         // =============================================
-
         if (cobrar && !anticipoAplicado) {
-
             const totalBase = items.reduce(
                 (s, i) => s + i.precio * i.cantidad,
                 0
             );
-
             const totalFactura =
                 moneda === 'CUP'
                     ? totalBase * tasa
@@ -3305,38 +3310,48 @@ cargarProductosFactura();
         }
 
     } catch (err) {
+        if (esErrorDeRed(err.message || String(err)) && typeof encolarOperacionOffline === 'function') {
+            encolarOperacionOffline('factura', rpcPayload);
+            limpiarFormFactura();
+            actualizarEstadoGuardadoFactura(
+                'correcto',
+                cobrar
+                    ? 'Corte de red: factura en cola offline. Cuando vuelva la red podrás cobrarla.'
+                    : 'Corte de red: factura guardada en cola offline.'
+            );
+            showToast('Corte de red: factura guardada en cola offline');
+            return;
+        }
+
         actualizarEstadoGuardadoFactura(
-    'error',
-    'Ocurrió un error durante la operación.'
-);
-
+            'error',
+            'Ocurrió un error durante la operación.'
+        );
         console.error('Error general de facturación:', err);
-
         alert(
             'Error: ' +
             (err.message || String(err)) +
             '\nRevisa el Histórico de Facturas antes de reintentar.'
         );
 
-} finally {
+    } finally {
+        guardandoFactura = false;
 
-    guardandoFactura = false;
+        const btnGuardar = document.getElementById('btnGuardarFactura');
+        const btnCobrar = document.getElementById('btnGuardarCobrar');
 
-    const btnGuardar = document.getElementById('btnGuardarFactura');
-    const btnCobrar = document.getElementById('btnGuardarCobrar');
+        if (btnGuardar) {
+            btnGuardar.disabled = false;
+            btnGuardar.textContent = 'Guardar Factura';
+        }
 
-    if (btnGuardar) {
-        btnGuardar.disabled = false;
-        btnGuardar.textContent = 'Guardar Factura'; 
-    }
-
-    if (btnCobrar) {
-        btnCobrar.disabled = false;
-        btnCobrar.textContent = 'Guardar y Cobrar';
+        if (btnCobrar) {
+            btnCobrar.disabled = false;
+            btnCobrar.textContent = 'Guardar y Cobrar';
+        }
     }
 }
-}
-        
+       
 async function renderInventario() {
     await cargarProveedoresCache();
 
@@ -9532,6 +9547,15 @@ async function ejecutarItemOffline(item) {
         if (typeof renderGastos === 'function') await renderGastos();
         return;
     }
+        if (item.tipo === 'factura') {
+        const { error } = await db.rpc('guardar_factura_segura', item.payload);
+        if (error) throw error;
+        if (typeof cargarDatosIniciales === 'function') {
+            try { await cargarDatosIniciales(); } catch (e) {}
+        }
+        return;
+    }
+
 
     if (item.tipo === 'desglose') {
         const { error } = await db.from('desgloses_efectivo').insert(item.payload);
