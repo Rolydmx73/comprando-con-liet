@@ -7073,19 +7073,41 @@ function mostrarReporteER() {
 }
 
 function mostrarReporteCx() {
-    document.getElementById('reporteERCont').classList.add('hidden');
-    document.getElementById('reporteCxCont').classList.remove('hidden');
+    const cxCont = document.getElementById('reporteCxCont');
+    const erCont = document.getElementById('reporteERCont');
+
+    if (erCont) erCont.classList.add('hidden');
+    if (!cxCont) {
+        alert('No se encontró la sección reporteCxCont en index.html');
+        return;
+    }
+
+    // Buscar la pantalla padre que contiene a reporteCxCont y mostrarla
+    const pantallaPadre = cxCont.closest('[id$="Screen"]');
+    if (pantallaPadre) {
+        document.querySelectorAll('[id$="Screen"]').forEach(el => el.classList.add('hidden'));
+        pantallaPadre.classList.remove('hidden');
+    }
+
+    cxCont.classList.remove('hidden');
+
     // Inicializar fechas si están vacías
-    if (!document.getElementById('cxDesde').value) {
+    const desde = document.getElementById('cxDesde');
+    const hasta = document.getElementById('cxHasta');
+    if (desde && !desde.value) {
         const hoy = new Date();
         const primerDia = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-        document.getElementById('cxDesde').value = primerDia.toISOString().split('T')[0];
+        desde.value = primerDia.toISOString().split('T')[0];
     }
-    if (!document.getElementById('cxHasta').value) {
-        document.getElementById('cxHasta').value = new Date().toISOString().split('T')[0];
+    if (hasta && !hasta.value) {
+        hasta.value = new Date().toISOString().split('T')[0];
     }
-    renderReporteCx();
+
+    if (typeof renderReporteCx === 'function') {
+        renderReporteCx();
+    }
 }
+
 
 function limpiarFiltrosCx() {
     document.getElementById('cxTipo').value = 'cxc';
