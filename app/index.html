@@ -1535,8 +1535,7 @@ body {
 <!-- COMPRAS / RECEPCIÓN -->
     <div id="comprasScreen" class="hidden">
         <h3>🚚 Recepción (IR)</h3>
-        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="exportarRecepcionesCSV()">📥 Exportar CSV IR</button>
-        <div id="comprasTabs" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:15px;">
+            <div id="comprasTabs" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:15px;">
             <button class="btn btn-primary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
             <button class="btn btn-secondary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="marcarTabCompras(this, '📄 Histórico de Recepciones (IR)'); cargarRecepciones()">📄 Histórico IR</button>
             <button class="btn btn-warning" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="marcarTabCompras(this, '💰 Cuentas por Pagar (CxP)'); cargarCxP()">💰 CxP</button>
@@ -5048,6 +5047,7 @@ async function cargarRecepciones() {
                 </div>
             </div>
         </div>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="exportarRecepcionesCSV()">📥 Exportar CSV IR (filtrado)</button>
         <div class="totales-inv" id="totalesRec"></div>
         <div id="recLista"></div>
     `;
@@ -9719,36 +9719,59 @@ document.addEventListener('DOMContentLoaded', () => {
     actualizarBadgeRed();
     if (navigator.onLine) sincronizarColaOffline();
 });
-// ===== EXPORTAR FACTURAS A CSV =====
+
+// ===== EXPORTAR FACTURAS A CSV CON FORMATO EMPRESARIAL =====
 async function exportarFacturasCSV() {
-    const q = (document.getElementById('filtroFacturaTexto').value || '').toLowerCase().trim();
-    const desde = document.getElementById('filtroFacturaDesde').value;
-    const hasta = document.getElementById('filtroFacturaHasta').value;
-    const gestor = document.getElementById('filtroFacturaGestor').value;
-    const estado = document.getElementById('filtroFacturaEstado').value;
+    const q = (document.getElementById('filtroFacturaTexto')?.value || '').toLowerCase().trim();
+    const desde = document.getElementById('filtroFacturaDesde')?.value || '';
+    const hasta = document.getElementById('filtroFacturaHasta')?.value || '';
+    const gestor = document.getElementById('filtroFacturaGestor')?.value || 'todos';
+    const estado = document.getElementById('filtroFacturaEstado')?.value || 'todos';
 
     let query = db.from('facturas').select('*').order('fecha', { ascending: false });
     if (desde) query = query.gte('fecha', desde);
     if (hasta) query = query.lte('fecha', hasta);
     if (gestor !== 'todos') query = query.eq('gestor_codigo', gestor);
     if (estado !== 'todos') query = query.eq('estado', estado);
-    const { data: facturas } = await query;
-
-    let filtradas = facturas || [];
+    const { data } = await query;
+    let facturas = data || [];
     if (q) {
-        filtradas = filtradas.filter(f => (f.numero || '').toLowerCase().includes(q) || (f.cliente_nombre || '').toLowerCase().includes(q));
+        facturas = facturas.filter(f => (f.numero || '').toLowerCase().includes(q) || (f.cliente_nombre || '').toLowerCase().includes(q));
     }
 
+    if (facturas.length === 0) { alert('No hay facturas que coincidan.'); return; }
+
     const lineas = [];
-    lineas.push(['Número', 'Fecha', 'Cliente', 'Gestor', 'Moneda', 'Total', 'Tasa', 'Comisión', 'Estado', 'Nota']);
-    filtradas.forEach(f => {
-        lineas.push([
-            f.numero || '', f.fecha || '', f.cliente_nombre || 'CLIENTE TIENDA',
-            f.gestor_codigo || '', f.moneda || '', parseFloat(f.total || 0).toFixed(2),
-            f.tasa_cambio || '', parseFloat(f.comision_gestor || 0).toFixed(2),
-            f.estado || '', f.nota || ''
-        ]);
-    });
+    lineas.push(['COMPRANDO CON LIET ERP']);
+    lineas.push(['Facturas de Venta']);
+    lineas.push(['Fecha de exportación:', new Date().toLocaleString('es-ES')]);
+    lineas.push(['Filtros aplicados:', desde ? `Desde ${desde}` : 'Sin fecha desde', hasta ? `Hasta ${hasta}` : 'Sin fecha hasta', `Gestor: ${gestor}`, `Estado: ${estado}`]);
+    lineas.push([]);
+
+    for (const f of facturas) {
+        lineas.push(['NÚMERO DE FACTURA:', f.numero || '']);
+        lineas.push(['Fecha:', f.fecha || '', 'Cliente:', f.cliente_nombre || 'CLIENTE TIENDA']);
+        lineas.push(['Gestor:', f.gestor_codigo || '', 'Moneda:', f.moneda || '', 'Tasa:', f.tasa_cambio || '']);
+        lineas.push(['Estado:', f.estado || '']);
+        lineas.push(['DETALLE:']);
+        lineas.push(['Código', 'Producto', 'Cantidad', 'Precio Unitario', 'Subtotal']);
+
+        const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', f.id);
+        for (const d of (detalle || [])) {
+            const { data: prod } = await db.from('productos').select('codigo, nombre').eq('id', d.producto_id).single();
+            lineas.push([
+                prod?.codigo || 's/c', prod?.nombre || '—',
+                d.cantidad || 0, parseFloat(d.precio_unitario || 0).toFixed(2),
+                parseFloat(d.subtotal || 0).toFixed(2)
+            ]);
+        }
+        lineas.push(['', '', '', 'TOTAL:', parseFloat(f.total || 0).toFixed(2)]);
+        lineas.push(['']);
+        lineas.push(['Firma cliente: ____________________', '', 'Firma vendedor: ____________________']);
+        lineas.push(['']);
+        lineas.push(['==========================================']);
+        lineas.push(['']);
+    }
 
     const csv = lineas.map(l => l.map(c => {
         const s = String(c ?? '');
@@ -9759,28 +9782,66 @@ async function exportarFacturasCSV() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `facturas_${desde || 'todas'}_${hasta || 'hoy'}.csv`;
+    a.download = `Facturas_${desde || 'todos'}_${hasta || 'hoy'}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Facturas exportadas');
+    showToast('Facturas exportadas (filtradas)');
 }
   
-// ===== EXPORTAR RECEPCIONES (IR) A CSV =====
+// ===== EXPORTAR RECEPCIONES (IR) A CSV CON FORMATO EMPRESARIAL =====
 async function exportarRecepcionesCSV() {
-    const { data } = await db.from('compras').select('*').like('numero', 'COMP-%').order('fecha', { ascending: false });
-    const compras = data || [];
+    // Leer filtros del histórico de IR
+    const q = (document.getElementById('filtroRecTexto')?.value || '').toLowerCase().trim();
+    const desde = document.getElementById('filtroRecDesde')?.value || '';
+    const hasta = document.getElementById('filtroRecHasta')?.value || '';
+    const estado = document.getElementById('filtroRecEstado')?.value || 'todos';
 
+    let query = db.from('compras').select('*').like('numero', 'COMP-%').order('fecha', { ascending: false });
+    if (desde) query = query.gte('fecha', desde);
+    if (hasta) query = query.lte('fecha', hasta);
+    if (estado !== 'todos') query = query.eq('estado', estado);
+    const { data } = await query;
+    let compras = data || [];
+    if (q) {
+        compras = compras.filter(c => (c.numero || '').toLowerCase().includes(q) || (c.proveedor_nombre || '').toLowerCase().includes(q));
+    }
+
+    if (compras.length === 0) { alert('No hay recepciones que coincidan.'); return; }
+
+    // Generar CSV con formato empresarial (por cada IR)
     const lineas = [];
-    lineas.push(['Número', 'Fecha', 'Proveedor', 'Tipo Pago', 'Moneda', 'Total', 'Tasa', 'Estado', 'Notas']);
-    compras.forEach(c => {
-        lineas.push([
-            c.numero || '', c.fecha || '', c.proveedor_nombre || '',
-            c.tipo_pago || '', c.moneda || '', parseFloat(c.total || 0).toFixed(2),
-            c.tasa_cambio || '', c.estado || '', c.notas || ''
-        ]);
-    });
+    lineas.push(['COMPRANDO CON LIET ERP']);
+    lineas.push(['Informe de Recepción (IR)']);
+    lineas.push(['Fecha de exportación:', new Date().toLocaleString('es-ES')]);
+    lineas.push(['Filtros aplicados:', desde ? `Desde ${desde}` : 'Sin fecha desde', hasta ? `Hasta ${hasta}` : 'Sin fecha hasta', `Estado: ${estado}`]);
+    lineas.push([]);
+
+    for (const c of compras) {
+        lineas.push(['NÚMERO DE IR:', c.numero || '']);
+        lineas.push(['Fecha:', c.fecha || '', 'Proveedor:', c.proveedor_nombre || '']);
+        lineas.push(['Tipo de pago:', c.tipo_pago || '', 'Moneda:', c.moneda || '', 'Tasa:', c.tasa_cambio || '']);
+        lineas.push(['Estado:', c.estado || '']);
+        lineas.push(['DETALLE:']);
+        lineas.push(['Código', 'Producto', 'Cantidad', 'Costo Unitario', 'Subtotal']);
+
+        const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', c.id);
+        for (const d of (detalle || [])) {
+            const { data: prod } = await db.from('productos').select('codigo, nombre').eq('id', d.producto_id).single();
+            lineas.push([
+                prod?.codigo || 's/c', prod?.nombre || '—',
+                d.cantidad || 0, parseFloat(d.costo_unitario || 0).toFixed(2),
+                parseFloat(d.subtotal || 0).toFixed(2)
+            ]);
+        }
+        lineas.push(['', '', '', 'TOTAL:', parseFloat(c.total || 0).toFixed(2)]);
+        lineas.push(['']);
+        lineas.push(['Recibido por: ____________________', '', 'Firma: ____________________']);
+        lineas.push(['']);
+        lineas.push(['==========================================']);
+        lineas.push(['']);
+    }
 
     const csv = lineas.map(l => l.map(c => {
         const s = String(c ?? '');
@@ -9791,12 +9852,12 @@ async function exportarRecepcionesCSV() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `recepciones_${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `IR_${desde || 'todos'}_${hasta || 'hoy'}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Recepciones exportadas');
+    showToast('IR exportadas (filtradas)');
 }
 
     </script>
