@@ -1439,6 +1439,7 @@ body {
 
             <div id="facturasScreen" class="hidden">
                 <h3>📄 Histórico de Facturas</h3>
+                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="exportarFacturasCSV()">📥 Exportar CSV</button>
                 <button class="btn btn-danger" style="padding:8px; font-size:0.9em; margin-bottom:10px;" onclick="showScreen('devolucionesVentaScreen')">↩️ Devoluciones de venta</button>  
                 <div class="card" style="padding:10px;">
                     <label>Buscar (Nº factura, cliente, producto):</label>
@@ -1534,6 +1535,7 @@ body {
 <!-- COMPRAS / RECEPCIÓN -->
     <div id="comprasScreen" class="hidden">
         <h3>🚚 Recepción (IR)</h3>
+        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="exportarRecepcionesCSV()">📥 Exportar CSV IR</button>
         <div id="comprasTabs" style="display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:15px;">
             <button class="btn btn-primary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="abrirNuevaRecepcion()">➕ Nueva recepción</button>
             <button class="btn btn-secondary" style="margin:0; height:100%; display:flex; align-items:center; justify-content:center; text-align:center;" onclick="marcarTabCompras(this, '📄 Histórico de Recepciones (IR)'); cargarRecepciones()">📄 Histórico IR</button>
@@ -9717,8 +9719,86 @@ document.addEventListener('DOMContentLoaded', () => {
     actualizarBadgeRed();
     if (navigator.onLine) sincronizarColaOffline();
 });
+// ===== EXPORTAR FACTURAS A CSV =====
+async function exportarFacturasCSV() {
+    const q = (document.getElementById('filtroFacturaTexto').value || '').toLowerCase().trim();
+    const desde = document.getElementById('filtroFacturaDesde').value;
+    const hasta = document.getElementById('filtroFacturaHasta').value;
+    const gestor = document.getElementById('filtroFacturaGestor').value;
+    const estado = document.getElementById('filtroFacturaEstado').value;
 
-        
+    let query = db.from('facturas').select('*').order('fecha', { ascending: false });
+    if (desde) query = query.gte('fecha', desde);
+    if (hasta) query = query.lte('fecha', hasta);
+    if (gestor !== 'todos') query = query.eq('gestor_codigo', gestor);
+    if (estado !== 'todos') query = query.eq('estado', estado);
+    const { data: facturas } = await query;
+
+    let filtradas = facturas || [];
+    if (q) {
+        filtradas = filtradas.filter(f => (f.numero || '').toLowerCase().includes(q) || (f.cliente_nombre || '').toLowerCase().includes(q));
+    }
+
+    const lineas = [];
+    lineas.push(['Número', 'Fecha', 'Cliente', 'Gestor', 'Moneda', 'Total', 'Tasa', 'Comisión', 'Estado', 'Nota']);
+    filtradas.forEach(f => {
+        lineas.push([
+            f.numero || '', f.fecha || '', f.cliente_nombre || 'CLIENTE TIENDA',
+            f.gestor_codigo || '', f.moneda || '', parseFloat(f.total || 0).toFixed(2),
+            f.tasa_cambio || '', parseFloat(f.comision_gestor || 0).toFixed(2),
+            f.estado || '', f.nota || ''
+        ]);
+    });
+
+    const csv = lineas.map(l => l.map(c => {
+        const s = String(c ?? '');
+        return (s.includes(',') || s.includes('"') || s.includes('\n')) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',')).join('\n');
+
+    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `facturas_${desde || 'todas'}_${hasta || 'hoy'}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Facturas exportadas');
+}
+  
+// ===== EXPORTAR RECEPCIONES (IR) A CSV =====
+async function exportarRecepcionesCSV() {
+    const { data } = await db.from('compras').select('*').like('numero', 'COMP-%').order('fecha', { ascending: false });
+    const compras = data || [];
+
+    const lineas = [];
+    lineas.push(['Número', 'Fecha', 'Proveedor', 'Tipo Pago', 'Moneda', 'Total', 'Tasa', 'Estado', 'Notas']);
+    compras.forEach(c => {
+        lineas.push([
+            c.numero || '', c.fecha || '', c.proveedor_nombre || '',
+            c.tipo_pago || '', c.moneda || '', parseFloat(c.total || 0).toFixed(2),
+            c.tasa_cambio || '', c.estado || '', c.notas || ''
+        ]);
+    });
+
+    const csv = lineas.map(l => l.map(c => {
+        const s = String(c ?? '');
+        return (s.includes(',') || s.includes('"') || s.includes('\n')) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',')).join('\n');
+
+    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `recepciones_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Recepciones exportadas');
+}
+
     </script>
 </body>
 </html>
