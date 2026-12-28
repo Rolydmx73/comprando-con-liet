@@ -1111,6 +1111,8 @@ body {
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 
@@ -1439,7 +1441,6 @@ body {
 
             <div id="facturasScreen" class="hidden">
                 <h3>📄 Histórico de Facturas</h3>
-                <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="exportarFacturasCSV()">📥 Exportar CSV</button>
                 <button class="btn btn-danger" style="padding:8px; font-size:0.9em; margin-bottom:10px;" onclick="showScreen('devolucionesVentaScreen')">↩️ Devoluciones de venta</button>  
                 <div class="card" style="padding:10px;">
                     <label>Buscar (Nº factura, cliente, producto):</label>
@@ -3646,6 +3647,11 @@ async function abrirDetalleFactura(facturaId) {
     // Acciones
     const acc = document.getElementById('facturaAcciones');
     acc.innerHTML = '';
+    const btnPDF = document.createElement('button');
+    btnPDF.className = 'btn btn-primary';
+    btnPDF.innerText = '📥 Exportar PDF';
+    btnPDF.onclick = () => generarPDFFactura(facturaId);
+    acc.appendChild(btnPDF);
     if (f.estado !== 'anulada' && f.estado !== 'pagada') {
         const btnCobrar = document.createElement('button');
         btnCobrar.className = 'btn btn-success';
@@ -5047,7 +5053,6 @@ async function cargarRecepciones() {
                 </div>
             </div>
         </div>
-        <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-bottom:10px;" onclick="exportarRecepcionesCSV()">📥 Exportar CSV IR (filtrado)</button>
         <div class="totales-inv" id="totalesRec"></div>
         <div id="recLista"></div>
     `;
@@ -5132,6 +5137,11 @@ async function abrirDetalleRecepcion(compraId) {
     const cont = document.getElementById('detalleCompraCont');
     cont.innerHTML = `<h3 style="margin-top:0;">${c.numero}</h3><p><b>Proveedor:</b> ${c.proveedor_nombre || '—'}</p><p><b>Fecha:</b> ${c.fecha} | <b>Tipo:</b> ${c.tipo_pago}</p><p><b>Estado:</b> ${(c.estado || '').toUpperCase()}</p><p><b>Moneda:</b> ${c.moneda} | <b>Tasa:</b> ${c.tasa_cambio || 1}</p><h4>Detalle</h4>${detalleHTML}<p><b>Total:</b> ${c.moneda} ${parseFloat(c.total || 0).toFixed(2)}</p>`;
     const acc = document.getElementById('compraAcciones'); acc.innerHTML = '';
+    const btnPDF = document.createElement('button');
+    btnPDF.className = 'btn btn-primary';
+    btnPDF.innerText = '📥 Exportar PDF';
+    btnPDF.onclick = () => generarPDFRecepcion(compraId);
+    acc.appendChild(btnPDF);
     if (c.estado !== 'anulada') {
         const btnAnular = document.createElement('button'); btnAnular.className = 'btn btn-danger'; btnAnular.innerText = '🗑️ Anular recepción'; btnAnular.onclick = () => anularRecepcion(compraId, c); acc.appendChild(btnAnular);
     }
@@ -9720,144 +9730,227 @@ document.addEventListener('DOMContentLoaded', () => {
     if (navigator.onLine) sincronizarColaOffline();
 });
 
-// ===== EXPORTAR FACTURAS A CSV CON FORMATO EMPRESARIAL =====
-async function exportarFacturasCSV() {
-    const q = (document.getElementById('filtroFacturaTexto')?.value || '').toLowerCase().trim();
-    const desde = document.getElementById('filtroFacturaDesde')?.value || '';
-    const hasta = document.getElementById('filtroFacturaHasta')?.value || '';
-    const gestor = document.getElementById('filtroFacturaGestor')?.value || 'todos';
-    const estado = document.getElementById('filtroFacturaEstado')?.value || 'todos';
+// ===== GENERAR PDF OFICIAL DE INFORME DE RECEPCIÓN (IR) =====
+async function generarPDFRecepcion(compraId) {
+    const { data: c } = await db.from('compras').select('*').eq('id', compraId).single();
+    if (!c) { alert('Recepción no encontrada'); return; }
 
-    let query = db.from('facturas').select('*').order('fecha', { ascending: false });
-    if (desde) query = query.gte('fecha', desde);
-    if (hasta) query = query.lte('fecha', hasta);
-    if (gestor !== 'todos') query = query.eq('gestor_codigo', gestor);
-    if (estado !== 'todos') query = query.eq('estado', estado);
-    const { data } = await query;
-    let facturas = data || [];
-    if (q) {
-        facturas = facturas.filter(f => (f.numero || '').toLowerCase().includes(q) || (f.cliente_nombre || '').toLowerCase().includes(q));
+    const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', compraId);
+    const items = [];
+    for (const d of (detalle || [])) {
+        const { data: prod } = await db.from('productos').select('codigo, nombre').eq('id', d.producto_id).single();
+        items.push([
+            prod?.codigo || 's/c',
+            prod?.nombre || '—',
+            String(d.cantidad || 0),
+            '$' + parseFloat(d.costo_unitario || 0).toFixed(2),
+            '$' + parseFloat(d.subtotal || 0).toFixed(2)
+        ]);
     }
 
-    if (facturas.length === 0) { alert('No hay facturas que coincidan.'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
 
-    const lineas = [];
-    lineas.push(['COMPRANDO CON LIET ERP']);
-    lineas.push(['Facturas de Venta']);
-    lineas.push(['Fecha de exportación:', new Date().toLocaleString('es-ES')]);
-    lineas.push(['Filtros aplicados:', desde ? `Desde ${desde}` : 'Sin fecha desde', hasta ? `Hasta ${hasta}` : 'Sin fecha hasta', `Gestor: ${gestor}`, `Estado: ${estado}`]);
-    lineas.push([]);
+    // Encabezado
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(201, 123, 99);
+    doc.text('COMPRANDO CON LIET ERP', 105, 20, { align: 'center' });
 
-    for (const f of facturas) {
-        lineas.push(['NÚMERO DE FACTURA:', f.numero || '']);
-        lineas.push(['Fecha:', f.fecha || '', 'Cliente:', f.cliente_nombre || 'CLIENTE TIENDA']);
-        lineas.push(['Gestor:', f.gestor_codigo || '', 'Moneda:', f.moneda || '', 'Tasa:', f.tasa_cambio || '']);
-        lineas.push(['Estado:', f.estado || '']);
-        lineas.push(['DETALLE:']);
-        lineas.push(['Código', 'Producto', 'Cantidad', 'Precio Unitario', 'Subtotal']);
+    doc.setFontSize(12);
+    doc.setTextColor(80, 80, 80);
+    doc.text('INFORME DE RECEPCIÓN (IR)', 105, 28, { align: 'center' });
 
-        const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', f.id);
-        for (const d of (detalle || [])) {
-            const { data: prod } = await db.from('productos').select('codigo, nombre').eq('id', d.producto_id).single();
-            lineas.push([
-                prod?.codigo || 's/c', prod?.nombre || '—',
-                d.cantidad || 0, parseFloat(d.precio_unitario || 0).toFixed(2),
-                parseFloat(d.subtotal || 0).toFixed(2)
-            ]);
+    doc.setDrawColor(201, 123, 99);
+    doc.line(20, 32, 190, 32);
+
+    // Datos del IR
+    doc.setFontSize(10);
+    doc.setTextColor(40, 40, 40);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Número de IR:', 20, 42);
+    doc.setFont('helvetica', 'normal');
+    doc.text(c.numero || '—', 50, 42);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Fecha:', 140, 42);
+    doc.setFont('helvetica', 'normal');
+    doc.text(c.fecha || '—', 165, 42);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Proveedor:', 20, 50);
+    doc.setFont('helvetica', 'normal');
+    doc.text(c.proveedor_nombre || '—', 50, 50);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Tipo de pago:', 140, 50);
+    doc.setFont('helvetica', 'normal');
+    doc.text(c.tipo_pago || '—', 170, 50);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Moneda:', 20, 58);
+    doc.setFont('helvetica', 'normal');
+    doc.text(c.moneda || '—', 50, 58);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Tasa:', 140, 58);
+    doc.setFont('helvetica', 'normal');
+    doc.text(String(c.tasa_cambio || '—'), 165, 58);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Estado:', 20, 66);
+    doc.setFont('helvetica', 'normal');
+    doc.text(c.estado || '—', 50, 66);
+
+    // Tabla de detalle
+    doc.autoTable({
+        startY: 74,
+        head: [['Código', 'Producto', 'Cantidad', 'Costo Unit.', 'Subtotal']],
+        body: items,
+        theme: 'grid',
+        headStyles: { fillColor: [201, 123, 99], textColor: 255, fontStyle: 'bold' },
+        styles: { fontSize: 9, cellPadding: 3 },
+        columnStyles: {
+            0: { cellWidth: 25 },
+            1: { cellWidth: 70 },
+            2: { cellWidth: 20, halign: 'center' },
+            3: { cellWidth: 30, halign: 'right' },
+            4: { cellWidth: 30, halign: 'right' }
         }
-        lineas.push(['', '', '', 'TOTAL:', parseFloat(f.total || 0).toFixed(2)]);
-        lineas.push(['']);
-        lineas.push(['Firma cliente: ____________________', '', 'Firma vendedor: ____________________']);
-        lineas.push(['']);
-        lineas.push(['==========================================']);
-        lineas.push(['']);
-    }
+    });
 
-    const csv = lineas.map(l => l.map(c => {
-        const s = String(c ?? '');
-        return (s.includes(',') || s.includes('"') || s.includes('\n')) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(',')).join('\n');
+    // Total
+    let finalY = doc.lastAutoTable.finalY + 10;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('TOTAL:', 140, finalY);
+    doc.setFont('helvetica', 'normal');
+    doc.text('$' + parseFloat(c.total || 0).toFixed(2), 165, finalY);
 
-    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Facturas_${desde || 'todos'}_${hasta || 'hoy'}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast('Facturas exportadas (filtradas)');
+    // Pie de firma
+    finalY += 25;
+    doc.setFontSize(10);
+    doc.text('Recibido por: ______________________________', 20, finalY);
+    doc.text('Firma: ______________________________', 120, finalY);
+
+    finalY += 15;
+    doc.setFontSize(8);
+    doc.setTextColor(150, 150, 150);
+    doc.text('Documento generado por Comprando con Liet ERP', 105, finalY, { align: 'center' });
+
+    // Guardar el PDF
+    doc.save(`IR_${c.numero || 'sin_numero'}.pdf`);
 }
-  
-// ===== EXPORTAR RECEPCIONES (IR) A CSV CON FORMATO EMPRESARIAL =====
-async function exportarRecepcionesCSV() {
-    // Leer filtros del histórico de IR
-    const q = (document.getElementById('filtroRecTexto')?.value || '').toLowerCase().trim();
-    const desde = document.getElementById('filtroRecDesde')?.value || '';
-    const hasta = document.getElementById('filtroRecHasta')?.value || '';
-    const estado = document.getElementById('filtroRecEstado')?.value || 'todos';
 
-    let query = db.from('compras').select('*').like('numero', 'COMP-%').order('fecha', { ascending: false });
-    if (desde) query = query.gte('fecha', desde);
-    if (hasta) query = query.lte('fecha', hasta);
-    if (estado !== 'todos') query = query.eq('estado', estado);
-    const { data } = await query;
-    let compras = data || [];
-    if (q) {
-        compras = compras.filter(c => (c.numero || '').toLowerCase().includes(q) || (c.proveedor_nombre || '').toLowerCase().includes(q));
+// ===== GENERAR PDF OFICIAL DE FACTURA =====
+async function generarPDFFactura(facturaId) {
+    const { data: f } = await db.from('facturas').select('*').eq('id', facturaId).single();
+    if (!f) { alert('Factura no encontrada'); return; }
+
+    const { data: detalle } = await db.from('factura_detalle').select('*').eq('factura_id', facturaId);
+    const items = [];
+    for (const d of (detalle || [])) {
+        const { data: prod } = await db.from('productos').select('codigo, nombre').eq('id', d.producto_id).single();
+        items.push([
+            prod?.codigo || 's/c',
+            prod?.nombre || '—',
+            String(d.cantidad || 0),
+            '$' + parseFloat(d.precio_unitario || 0).toFixed(2),
+            '$' + parseFloat(d.subtotal || 0).toFixed(2)
+        ]);
     }
 
-    if (compras.length === 0) { alert('No hay recepciones que coincidan.'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
 
-    // Generar CSV con formato empresarial (por cada IR)
-    const lineas = [];
-    lineas.push(['COMPRANDO CON LIET ERP']);
-    lineas.push(['Informe de Recepción (IR)']);
-    lineas.push(['Fecha de exportación:', new Date().toLocaleString('es-ES')]);
-    lineas.push(['Filtros aplicados:', desde ? `Desde ${desde}` : 'Sin fecha desde', hasta ? `Hasta ${hasta}` : 'Sin fecha hasta', `Estado: ${estado}`]);
-    lineas.push([]);
+    // Encabezado
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(201, 123, 99);
+    doc.text('COMPRANDO CON LIET ERP', 105, 20, { align: 'center' });
 
-    for (const c of compras) {
-        lineas.push(['NÚMERO DE IR:', c.numero || '']);
-        lineas.push(['Fecha:', c.fecha || '', 'Proveedor:', c.proveedor_nombre || '']);
-        lineas.push(['Tipo de pago:', c.tipo_pago || '', 'Moneda:', c.moneda || '', 'Tasa:', c.tasa_cambio || '']);
-        lineas.push(['Estado:', c.estado || '']);
-        lineas.push(['DETALLE:']);
-        lineas.push(['Código', 'Producto', 'Cantidad', 'Costo Unitario', 'Subtotal']);
+    doc.setFontSize(12);
+    doc.setTextColor(80, 80, 80);
+    doc.text('FACTURA DE VENTA', 105, 28, { align: 'center' });
 
-        const { data: detalle } = await db.from('compra_detalle').select('*').eq('compra_id', c.id);
-        for (const d of (detalle || [])) {
-            const { data: prod } = await db.from('productos').select('codigo, nombre').eq('id', d.producto_id).single();
-            lineas.push([
-                prod?.codigo || 's/c', prod?.nombre || '—',
-                d.cantidad || 0, parseFloat(d.costo_unitario || 0).toFixed(2),
-                parseFloat(d.subtotal || 0).toFixed(2)
-            ]);
+    doc.setDrawColor(201, 123, 99);
+    doc.line(20, 32, 190, 32);
+
+    // Datos de la factura
+    doc.setFontSize(10);
+    doc.setTextColor(40, 40, 40);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Número:', 20, 42);
+    doc.setFont('helvetica', 'normal');
+    doc.text(f.numero || '—', 50, 42);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Fecha:', 140, 42);
+    doc.setFont('helvetica', 'normal');
+    doc.text(f.fecha || '—', 165, 42);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Cliente:', 20, 50);
+    doc.setFont('helvetica', 'normal');
+    doc.text(f.cliente_nombre || 'CLIENTE TIENDA', 50, 50);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Gestor:', 140, 50);
+    doc.setFont('helvetica', 'normal');
+    doc.text(f.gestor_codigo || '—', 170, 50);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Moneda:', 20, 58);
+    doc.setFont('helvetica', 'normal');
+    doc.text(f.moneda || '—', 50, 58);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Tasa:', 140, 58);
+    doc.setFont('helvetica', 'normal');
+    doc.text(String(f.tasa_cambio || '—'), 165, 58);
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Estado:', 20, 66);
+    doc.setFont('helvetica', 'normal');
+    doc.text(f.estado || '—', 50, 66);
+
+    // Tabla de detalle
+    doc.autoTable({
+        startY: 74,
+        head: [['Código', 'Producto', 'Cantidad', 'Precio Unit.', 'Subtotal']],
+        body: items,
+        theme: 'grid',
+        headStyles: { fillColor: [201, 123, 99], textColor: 255, fontStyle: 'bold' },
+        styles: { fontSize: 9, cellPadding: 3 },
+        columnStyles: {
+            0: { cellWidth: 25 },
+            1: { cellWidth: 70 },
+            2: { cellWidth: 20, halign: 'center' },
+            3: { cellWidth: 30, halign: 'right' },
+            4: { cellWidth: 30, halign: 'right' }
         }
-        lineas.push(['', '', '', 'TOTAL:', parseFloat(c.total || 0).toFixed(2)]);
-        lineas.push(['']);
-        lineas.push(['Recibido por: ____________________', '', 'Firma: ____________________']);
-        lineas.push(['']);
-        lineas.push(['==========================================']);
-        lineas.push(['']);
-    }
+    });
 
-    const csv = lineas.map(l => l.map(c => {
-        const s = String(c ?? '');
-        return (s.includes(',') || s.includes('"') || s.includes('\n')) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(',')).join('\n');
+    // Total
+    let finalY = doc.lastAutoTable.finalY + 10;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('TOTAL:', 140, finalY);
+    doc.setFont('helvetica', 'normal');
+    doc.text('$' + parseFloat(f.total || 0).toFixed(2), 165, finalY);
 
-    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `IR_${desde || 'todos'}_${hasta || 'hoy'}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    showToast('IR exportadas (filtradas)');
+    // Pie de firma
+    finalY += 25;
+    doc.setFontSize(10);
+    doc.text('Firma cliente: ______________________________', 20, finalY);
+    doc.text('Firma vendedor: ______________________________', 120, finalY);
+
+    finalY += 15;
+    doc.setFontSize(8);
+    doc.setTextColor(150, 150, 150);
+    doc.text('Documento generado por Comprando con Liet ERP', 105, finalY, { align: 'center' });
+
+    doc.save(`Factura_${f.numero || 'sin_numero'}.pdf`);
 }
 
     </script>
