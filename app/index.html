@@ -4775,38 +4775,71 @@ async function guardarProductoMayor() {
     const proveedorId = document.getElementById('mpProveedor').value || null;
     const activo = document.getElementById('mpActivo').value === 'true';
 
-    if (!id) {
-        const contenido = JSON.stringify({ codigo, nombre, descripcion, precio, costo, imagen, tallas, tipoPropiedad, proveedorId, activo });
-        if (!solicitudProductoPendiente || solicitudProductoPendiente.contenido !== contenido) {
-            solicitudProductoPendiente = { id: crypto.randomUUID(), contenido };
-        }
+    // Generar SIEMPRE solicitud_id (tanto para crear como para editar)
+    const contenido = JSON.stringify({ id, codigo, nombre, descripcion, precio, costo, imagen, tallas, tipoPropiedad, proveedorId, activo });
+    if (!solicitudProductoPendiente || solicitudProductoPendiente.contenido !== contenido) {
+        solicitudProductoPendiente = { id: crypto.randomUUID(), contenido };
+    }
+
+    const rpcPayload = {
+        p_solicitud_id: solicitudProductoPendiente.id,
+        p_producto_id: id,
+        p_codigo: codigo,
+        p_nombre: nombre,
+        p_descripcion: descripcion,
+        p_precio_usd: precio,
+        p_costo_usd: costo,
+        p_imagen_url: imagen,
+        p_tallas: tallas,
+        p_tipo_propiedad: tipoPropiedad,
+        p_proveedor_id: proveedorId,
+        p_activo: activo
+    };
+
+    const esErrorDeRed = (msg) => {
+        const t = (msg || '').toLowerCase();
+        return t.includes('fetch') || t.includes('network') || t.includes('failed');
+    };
+
+    const limpiarYCerrarProducto = () => {
+        solicitudProductoPendiente = null;
+        document.getElementById('modalProductoMayor').classList.add('hidden');
+    };
+
+    // Si NO hay conexión, encolar directo
+    if (!navigator.onLine && typeof encolarOperacionOffline === 'function') {
+        encolarOperacionOffline('producto_mayor', rpcPayload);
+        limpiarYCerrarProducto();
+        showToast('Sin conexión: cambio de producto guardado en cola offline');
+        return;
     }
 
     guardandoProductoMayor = true;
     try {
-        const { data, error } = await db.rpc('guardar_producto_mayor_seguro', {
-            p_solicitud_id: solicitudProductoPendiente ? solicitudProductoPendiente.id : null,
-            p_producto_id: id,
-            p_codigo: codigo,
-            p_nombre: nombre,
-            p_descripcion: descripcion,
-            p_precio_usd: precio,
-            p_costo_usd: costo,
-            p_imagen_url: imagen,
-            p_tallas: tallas,
-            p_tipo_propiedad: tipoPropiedad,
-            p_proveedor_id: proveedorId,
-            p_activo: activo
-        });
-        if (error) { alert('Error: ' + error.message); return; }
-        solicitudProductoPendiente = null;
-        showToast(id ? 'Producto actualizado' : 'Producto guardado' + (data.repetida ? ' (ya existía)' : ''));
-        document.getElementById('modalProductoMayor').classList.add('hidden');
+        const { data, error } = await db.rpc('guardar_producto_mayor_seguro', rpcPayload);
+        if (error) {
+            if (esErrorDeRed(error.message) && typeof encolarOperacionOffline === 'function') {
+                encolarOperacionOffline('producto_mayor', rpcPayload);
+                limpiarYCerrarProducto();
+                showToast('Corte de red: cambio de producto guardado en cola offline');
+                return;
+            }
+            alert('Error: ' + error.message);
+            return;
+        }
+        limpiarYCerrarProducto();
+        showToast(id ? 'Producto actualizado' : 'Producto guardado' + (data?.repetida ? ' (ya existía)' : ''));
         await cargarDatosIniciales();
         if (!document.getElementById('mayorScreen').classList.contains('hidden')) renderMayor();
         if (!document.getElementById('inventarioScreen').classList.contains('hidden')) renderInventario();
     } catch (err) {
         console.error('Error general producto:', err);
+        if (esErrorDeRed(err.message || String(err)) && typeof encolarOperacionOffline === 'function') {
+            encolarOperacionOffline('producto_mayor', rpcPayload);
+            limpiarYCerrarProducto();
+            showToast('Corte de red: cambio de producto guardado en cola offline');
+            return;
+        }
         alert('Error inesperado: ' + (err.message || String(err)));
     } finally {
         guardandoProductoMayor = false;
@@ -9651,6 +9684,18 @@ async function ejecutarItemOffline(item) {
         if (typeof renderGastos === 'function') await renderGastos();
         return;
     }
+
+    if (item.tipo === 'producto_mayor') {
+        const { error } = await db.rpc('guardar_producto_mayor_seguro', item.payload);
+        if (error) throw error;
+        if (typeof cargarDatosIniciales === 'function') {
+            try { await cargarDatosIniciales(); } catch (e) {}
+        }
+        if (document.getElementById('mayorScreen') && !document.getElementById('mayorScreen').classList.contains('hidden') && typeof renderMayor === 'function') renderMayor();
+        if (document.getElementById('inventarioScreen') && !document.getElementById('inventarioScreen').classList.contains('hidden') && typeof renderInventario === 'function') renderInventario();
+        return;
+    }
+
         if (item.tipo === 'factura') {
         const { error } = await db.rpc('guardar_factura_segura', item.payload);
         if (error) throw error;
