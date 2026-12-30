@@ -1494,8 +1494,9 @@ body {
             Ocultar productos con stock 0
         </label>
         <input type="text" id="buscarInv" oninput="renderInventario()" placeholder="🔍 Buscar por descripción o código...">
+       <button class="btn btn-secondary" style="padding:8px; font-size:0.85em; margin-top:8px;" onclick="exportarInventarioPDF()">📥 Exportar PDF (filtrado)</button>
     </div>
-    <div id="inventarioLista"></div>
+       <div id="inventarioLista"></div>
 </div>
             
 <!-- MAYOR DE PRODUCTOS -->
@@ -9996,6 +9997,115 @@ async function generarPDFFactura(facturaId) {
     doc.text('Documento generado por Comprando con Liet ERP', 105, finalY, { align: 'center' });
 
     doc.save(`Factura_${f.numero || 'sin_numero'}.pdf`);
+}
+
+// ===== GENERAR PDF OFICIAL DE INVENTARIO (FILTRADO) =====
+async function exportarInventarioPDF() {
+    // Leer filtros actuales de inventario
+    const q = (document.getElementById('buscarInv')?.value || '').toLowerCase();
+    const selProv = document.getElementById('filtroInvProveedor');
+    const provFiltro = (selProv && selProv.value) ? selProv.value : 'todos';
+    const tipoFiltro = document.getElementById('filtroInvTipo')?.value || 'todos';
+    const ocultarCero = document.getElementById('chkOcultarStockCero')?.checked || false;
+
+    // Filtrar productos (misma lógica que renderInventario)
+    await cargarProveedoresCache();
+    let filtrados = productosCache.filter(p => {
+        const coincide = (p.nombre && p.nombre.toLowerCase().includes(q)) || (p.codigo && p.codigo.toLowerCase().includes(q)) || (p.descripcion && p.descripcion.toLowerCase().includes(q));
+        if (!coincide) return false;
+        if (ocultarCero && (p.stock_actual || 0) <= 0) return false;
+        if (provFiltro !== 'todos' && p.proveedor_id !== provFiltro) return false;
+        if (tipoFiltro !== 'todos' && p.tipo_propiedad !== tipoFiltro) return false;
+        return true;
+    });
+
+    if (filtrados.length === 0) { alert('No hay productos que coincidan con los filtros.'); return; }
+
+    // Totales
+    const totalProductos = filtrados.length;
+    const totalUnidades = filtrados.reduce((s, p) => s + (p.stock_actual || 0), 0);
+    const totalCosto = filtrados.reduce((s, p) => s + (p.stock_actual || 0) * (p.costo_usd || 0), 0);
+
+    // Datos para la tabla
+    const items = filtrados.map(p => {
+        const prov = proveedoresCache.find(x => x.id === p.proveedor_id)?.nombre || '—';
+        return [
+            p.codigo || 's/c',
+            p.nombre || '—',
+            p.tipo_propiedad || 'propio',
+            prov,
+            String(p.stock_actual || 0),
+            '$' + parseFloat(p.costo_usd || 0).toFixed(2),
+            '$' + ((p.stock_actual || 0) * (p.costo_usd || 0)).toFixed(2)
+        ];
+    });
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'landscape' });
+
+    // Encabezado
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(201, 123, 99);
+    doc.text('COMPRANDO CON LIET ERP', 148, 20, { align: 'center' });
+
+    doc.setFontSize(12);
+    doc.setTextColor(80, 80, 80);
+    doc.text('REPORTE DE INVENTARIO', 148, 28, { align: 'center' });
+
+    doc.setDrawColor(201, 123, 99);
+    doc.line(20, 32, 277, 32);
+
+    // Filtros aplicados
+    doc.setFontSize(9);
+    doc.setTextColor(40, 40, 40);
+    let filtrosTxt = 'Filtros: ';
+    if (q) filtrosTxt += `Búsqueda "${q}" | `;
+    if (provFiltro !== 'todos') {
+        const provNombre = proveedoresCache.find(x => x.id === provFiltro)?.nombre || provFiltro;
+        filtrosTxt += `Proveedor: ${provNombre} | `;
+    }
+    if (tipoFiltro !== 'todos') filtrosTxt += `Tipo: ${tipoFiltro} | `;
+    if (ocultarCero) filtrosTxt += 'Ocultar stock 0 | ';
+    filtrosTxt += `Fecha: ${new Date().toLocaleString('es-ES')}`;
+    doc.text(filtrosTxt, 20, 42);
+
+    // Tabla de productos
+    doc.autoTable({
+        startY: 50,
+        head: [['Código', 'Producto', 'Tipo', 'Proveedor', 'Stock', 'Costo', 'Valor Costo']],
+        body: items,
+        theme: 'grid',
+        headStyles: { fillColor: [201, 123, 99], textColor: 255, fontStyle: 'bold' },
+        styles: { fontSize: 8, cellPadding: 2.5 },
+        columnStyles: {
+            0: { cellWidth: 22 },
+            1: { cellWidth: 80 },
+            2: { cellWidth: 22 },
+            3: { cellWidth: 60 },
+            4: { cellWidth: 18, halign: 'center' },
+            5: { cellWidth: 25, halign: 'right' },
+            6: { cellWidth: 30, halign: 'right' }
+        }
+    });
+
+    // Totales
+    let finalY = doc.lastAutoTable.finalY + 10;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(`Total productos: ${totalProductos}`, 20, finalY);
+    doc.text(`Total unidades: ${totalUnidades}`, 100, finalY);
+    doc.text(`Valor total al costo: $${totalCosto.toFixed(2)}`, 180, finalY);
+
+    // Pie
+    finalY += 15;
+    doc.setFontSize(8);
+    doc.setTextColor(150, 150, 150);
+    doc.text('Documento generado por Comprando con Liet ERP', 148, finalY, { align: 'center' });
+
+    // Guardar
+    doc.save(`Inventario_${new Date().toISOString().split('T')[0]}.pdf`);
+    showToast('Inventario exportado a PDF');
 }
 
     </script>
